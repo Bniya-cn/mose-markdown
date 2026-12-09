@@ -1,11 +1,12 @@
 import { Extension, Node } from '@tiptap/core'
 import { Plugin } from '@tiptap/pm/state'
 import { Marked, Tokenizer } from 'marked'
+import { tokenizeAlert } from './compat-markdown.js'
 
 const retainedType = 'moseRetained'
 const labels = { frontmatter: 'YAML 文档头', footnote: '脚注定义', definition: '链接引用定义', html: 'HTML 原文', table: '特殊表格', unknown: '原始 Markdown' }
 const blockTypes = ['paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'taskList', 'codeBlock',
-  'table', 'horizontalRule', 'image', 'moseMathBlock', retainedType]
+  'table', 'horizontalRule', 'image', 'moseMathBlock', 'moseAlert', retainedType]
 const footnoteDefinition = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*([^\n]*(?:(?:\n[ \t]*(?=\n))*\n(?: {4}|\t)[^\n]*)*)/
 const inlineNote = /\[\^([^\]\s]+)\]/
 const wikiLink = /!?\[\[([^\[\]\n|]+)(?:\|([^\]\n]+))?\]\]/
@@ -33,6 +34,7 @@ export function markdownLexer() {
   const marked = new Marked()
   return marked.use({
     tokenizer: {
+      blockquote: tokenizeAlert,
       reflink(src, links) {
         const token = Tokenizer.prototype.reflink.call(this, src, referenceContext.get(marked) || links)
         if (token?.type !== 'link') return token

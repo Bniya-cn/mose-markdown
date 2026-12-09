@@ -38,6 +38,10 @@ app.whenReady().then(async () => {
     ? '\n## 末段：仅在未保存的草稿中\n\n![末段标记](./raster-bottom.png)\n'
     : '\n只存在于未保存草稿中的工作。\n')
   await until(() => run("!!window.moseNative && !!document.querySelector('.tiptap h1')"), 'document is ready')
+  if (mode === 'compat') {
+    assert.equal(await run("document.querySelectorAll('.tiptap .mose-alert').length"), 5)
+    assert.equal(await run("document.querySelector('.tiptap mark')?.textContent"), '这一段')
+  }
   if (mode === 'reopen') {
     assert.equal(await run('window.moshu.text()'), before)
     await until(() => run("!document.querySelector('#recovery-badge').hidden"), 'recovery badge')
@@ -120,8 +124,16 @@ app.whenReady().then(async () => {
   exportMenu.items.find(item => item.label === 'HTML…').click()
   const html = await until(() => fs.readFile(path.join(root, '结果.html'), 'utf8').catch(() => ''), 'HTML export file')
   assert.match(html, /data:font\/woff2;base64,/)
-  assert.match(html, /<svg/)
   assert.match(html, /只存在于未保存草稿中的工作/)
+  if (mode === 'compat') {
+    assert.equal((html.match(/<aside class="mose-alert" data-mose-alert="(?:note|tip|important|warning|caution)"/g) || []).length, 5)
+    assert.match(html, /<mark>这一段<\/mark>/)
+    assert.equal(await fs.readFile(original, 'utf8'), before)
+    console.log('PASS Electron exports the five callouts and highlight even while editing in source mode')
+    app.exit(0)
+    return
+  }
+  assert.match(html, /<svg/)
   exportMenu.items.find(item => item.label === 'PDF…').click()
   const pdf = await until(() => fs.readFile(path.join(root, '结果.pdf')).catch(() => null), 'PDF export file')
   assert.equal(pdf.subarray(0, 4).toString(), '%PDF')

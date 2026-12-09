@@ -5,6 +5,7 @@ import { TableKit } from '@tiptap/extension-table'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Image } from '@tiptap/extension-image'
 import { BlockMath, InlineMath, RenderedCode, insertMath } from './rich-blocks.js'
+import { AlertBlock, Highlight } from './compat-markdown.js'
 import { InlineReference, MixedSource, RetainedBlock, markdownLexer, projectMixed, syncFootnotes, writeMixed } from './mixed-markdown.js'
 import { setupFolderPanel } from './folder-panel.js'
 import { FindMarks, setupFind } from './find-panel.js'
@@ -70,6 +71,7 @@ function editorExtensions() {
   return [
     StarterKit.configure({ link: { openOnClick: false, autolink: false }, underline: false, codeBlock: false }),
     InlineMath, BlockMath, RenderedCode, InlineReference, RetainedBlock, FindMarks,
+    AlertBlock, Highlight,
     MixedSource.configure({ onBlocked() {
       if (!projection) return
       const notice = byId('preserve')
@@ -96,7 +98,7 @@ const editor = new Editor({
       paste(view, event) {
         if (!editor.isEditable || editor.isActive('codeBlock') || event.shiftKey) return false
         const text = event.clipboardData?.getData('text/plain')
-        if (!text || !/[\n*_#`~>\[]/.test(text) || event.clipboardData.types.includes('text/html')) return false
+        if (!text || !/[\n*_#`~>\[=]/.test(text) || event.clipboardData.types.includes('text/html')) return false
         const parsed = editor.markdown.parse(text)
         if (!parsed?.content?.length || parsed.content.some(block => block.type === 'moseRetained')
             || normalized(text) !== normalized(editor.markdown.serialize(parsed))) return false

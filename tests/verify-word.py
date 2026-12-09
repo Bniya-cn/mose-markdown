@@ -45,3 +45,15 @@ with ZipFile(sys.argv[1]) as archive:
         data = archive.read(posixpath.normpath(posixpath.join("word", entry["Target"])))
         assert data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) > 100
     print("PASS editable headings, table, list levels, footnotes, links, math and two embedded images")
+
+if len(sys.argv) > 3:
+    with ZipFile(sys.argv[3]) as archive:
+        root = ET.fromstring(archive.read("word/document.xml"))
+        highlights = [
+            run for run in root.findall(".//w:r", ns) if run.find("w:rPr/w:highlight[@w:val='yellow']", ns) is not None
+        ]
+        text = "".join(root.itertext())
+        assert ["".join(run.itertext()) for run in highlights] == ["这一段"]
+        assert all(label in text for label in ("说明", "提示", "重要", "警告", "谨慎", "已校对再切回正文"))
+        assert "[!NOTE]" not in text and "==代码示例==" in text
+    print("PASS Word export preserves editable callouts and yellow highlighting")

@@ -505,6 +505,41 @@ extension AppDelegate {
         try require(try Data(contentsOf: rasterURL) == beforeRaster && rasterModel.isDocumentEdited,
                     "native PNG and JPG export keep the source file and unsaved editing state")
 
+        let compatURL = root.appendingPathComponent("compat.md")
+        let compatBytes = try Data(contentsOf: compatURL)
+        let (compatModel, compatWindow) = try await openTestDocument(compatURL)
+        try await check(compatWindow, """
+            const alerts = [...document.querySelectorAll('.tiptap .mose-alert')];
+            const highlighted = [...document.querySelectorAll('.tiptap mark')];
+            return alerts.map(node => node.dataset.moseAlert).join(',') === 'note,tip,important,warning,caution'
+              && alerts.map(node => node.querySelector('.mose-alert-title').textContent).join(',') === '说明,提示,重要,警告,谨慎'
+              && alerts[0].querySelectorAll('.mose-alert-body li').length === 2
+              && !!alerts[0].querySelector('.mose-alert-body .katex')
+              && highlighted.length === 1 && highlighted[0].textContent === '这一段'
+              && document.querySelector('.tiptap code')?.textContent === '==代码示例==';
+            """, "five localized callouts keep structured content and only real highlight syntax is styled")
+        try await check(compatWindow, """
+            window.moshu.findOpen();
+            const query = document.querySelector('#find-query');
+            query.value = '写完';
+            query.dispatchEvent(new Event('input', { bubbles: true }));
+            document.querySelector('#find-replacement').value = '已校对';
+            document.querySelector('#find-all').click();
+            return document.querySelector('[data-mose-alert=tip] .mose-alert-body').textContent === '已校对再切回正文。';
+            """, "rich Replace All edits text inside the callout")
+        try await saveTestDocument(compatModel, to: compatURL, operation: .saveOperation)
+        let originalCompat = String(decoding: compatBytes, as: UTF8.self)
+        let expectedCompat = Data(originalCompat.replacingOccurrences(of: "写完", with: "已校对").utf8)
+        let savedCompat = try Data(contentsOf: compatURL)
+        try require(savedCompat == expectedCompat, "editing a callout only changes its selected text, keeping all source markers, UTF-8 BOM and CRLF")
+        let compatHTML = root.appendingPathComponent("兼容写法.html")
+        try await compatWindow.writeExport(.html, to: compatHTML)
+        let renderedCompat = try String(contentsOf: compatHTML, encoding: .utf8)
+        try require(renderedCompat.contains("data-mose-alert=\"tip\"") && renderedCompat.contains("<mark>这一段</mark>")
+                    && renderedCompat.contains("已校对再切回正文。") && renderedCompat.contains("==代码示例=="),
+                    "standalone HTML preserves callout and highlight rendering")
+        try await compatWindow.writeExport(.wordDocument, to: root.appendingPathComponent("兼容写法.docx"))
+
         let failure = MoshuDocument()
         var rejected = false
         do {

@@ -126,6 +126,7 @@ export async function packWord(snapshot, assets) {
         : tag === 'em' || tag === 'i' ? { italics: true }
         : tag === 'del' || tag === 's' ? { strike: true }
         : tag === 'code' ? { font: codeFont, color: green }
+        : tag === 'mark' ? { highlight: 'yellow' }
         : tag === 'sup' ? { superScript: true }
         : tag === 'sub' ? { subScript: true } : {}
       out.push(...await inline(node.childNodes, { ...options, ...style }))
@@ -220,7 +221,7 @@ export async function packWord(snapshot, assets) {
       } else if (tag === 'p' || tag === 'summary' || tag === 'img' || tag === 'figcaption') {
         out.push(new Paragraph({ ...(depth ? { indent: { left: depth * 350 } } : {}),
           children: await inline(tag === 'img' ? [node] : node.childNodes) }))
-      } else if (tag === 'blockquote') {
+      } else if (tag === 'blockquote' || node.matches('aside.mose-alert')) {
         out.push(...await blocks(node.childNodes, depth + 1))
       } else {
         out.push(...await blocks(node.childNodes, depth))

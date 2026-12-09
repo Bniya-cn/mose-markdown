@@ -113,6 +113,19 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .tiptap :not(pre) > code { background: var(--code); border-radius: 4px; padding: .11em .34em; font-size: .88em; }
 .tiptap pre { background: var(--code); padding: .8em 1.05em; border-radius: 7px; overflow: auto; font-size: .86em; line-height: 1.55; white-space: pre; }
 .tiptap blockquote { border-left: 3px solid var(--accent); padding: .05em .95em; margin-inline: 0; color: var(--secondary); }
+.tiptap .mose-alert { --alert-light: #315e8b; --alert-dark: #9ac8f2; --alert: var(--alert-light); border-inline-start: 3px solid var(--alert); padding: .55em .9em; margin: 1em 0; background: color-mix(in srgb,var(--alert) 8%,var(--canvas)); }
+.tiptap .mose-alert[data-mose-alert=tip] { --alert-light: #356c48; --alert-dark: #a5d7b0; }
+.tiptap .mose-alert[data-mose-alert=important] { --alert-light: #70529a; --alert-dark: #cab0ec; }
+.tiptap .mose-alert[data-mose-alert=warning] { --alert-light: var(--attention); --alert-dark: var(--attention); }
+.tiptap .mose-alert[data-mose-alert=caution] { --alert-light: #943c46; --alert-dark: #f0a6ae; }
+.tiptap .mose-alert-title { color: var(--alert); margin: 0 0 .28em; }
+.tiptap .mose-alert-body > :first-child { margin-top: 0; }
+.tiptap .mose-alert-body > :last-child { margin-bottom: 0; }
+.tiptap mark { color: var(--text); background: #f6e5a6; border-radius: .15em; padding-inline: .08em; box-decoration-break: clone; }
+@media (prefers-color-scheme: dark) {
+  .tiptap .mose-alert { --alert: var(--alert-dark); }
+  .tiptap mark { background: #634e27; }
+}
 .tiptap a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .tiptap hr { border: 0; border-top: 1px solid var(--line); margin: 2em 0; }
 .tiptap .tableWrapper { overflow: auto; }

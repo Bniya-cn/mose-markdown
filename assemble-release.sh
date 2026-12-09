@@ -36,6 +36,7 @@ cp 开始使用.md "$temp/$mac/"
 cp tests/technical.md "$temp/$mac/技术示例.md"
 cp tests/mixed.md "$temp/$mac/混合编辑示例.md"
 cp tests/legacy-diagrams.md "$temp/$mac/旧图表示例.md"
+cp tests/compat-markdown.md "$temp/$mac/兼容写法示例.md"
 ditto tests/linked-documents "$temp/$mac/链接示例"
 cp package.json package-lock.json build-web.sh build-app.sh assemble-release.sh package-windows.mjs third-party.mjs README.md 开始使用.md 替代范围与验收.md "$temp/$source/"
 for code in src web desktop tests docs; do ditto "$code" "$temp/$source/$code"; done
@@ -65,6 +66,7 @@ for cpu in x64 arm64; do
     cp tests/technical.md "$win_bundle/技术示例.md"
     cp tests/mixed.md "$win_bundle/混合编辑示例.md"
     cp tests/legacy-diagrams.md "$win_bundle/旧图表示例.md"
+    cp tests/compat-markdown.md "$win_bundle/兼容写法示例.md"
     ditto tests/linked-documents "$win_bundle/链接示例"
     zipUtf8 "$win_bundle" "$temp/墨色-$version-Windows-$cpu-便携.zip"
 done
