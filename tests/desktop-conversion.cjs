@@ -82,5 +82,6 @@ app.whenReady().then(async () => {
   assert(Object.keys(archive).some(entry => entry.endsWith('.png')), 'the Mermaid diagram was embedded')
   assert.deepEqual(await fs.readFile(original, 'utf8'), before)
   console.log('PASS native batch cancellation, mixed Word/ODT import, partial failure reporting, and unsaved EPUB export')
+  for (const window of BrowserWindow.getAllWindows()) window.destroy()
   app.exit(0)
 }).catch(error => { console.error(error); app.exit(1) })

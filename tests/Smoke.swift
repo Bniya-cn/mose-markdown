@@ -378,6 +378,40 @@ extension AppDelegate {
                 && document.querySelectorAll('figure[data-unavailable]').length === 1;
             """, "relative local image resolves and remote image remains unloaded")
 
+        let attachmentURL = root.appendingPathComponent("attachments.md")
+        let attachmentBefore = try Data(contentsOf: attachmentURL)
+        let attachmentFixture = try Data(contentsOf: root.appendingPathComponent("同目录 图片.png"))
+        let (attachmentModel, attachmentWindow) = try await openTestDocument(attachmentURL)
+        try await check(attachmentWindow, """
+            const file = new File([Uint8Array.from(atob(encoded), c => c.charCodeAt(0))], '截图.png', { type: 'image/png' });
+            const clipboard = new DataTransfer();
+            clipboard.items.add(file);
+            document.querySelector('.tiptap').dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true, cancelable: true }));
+            const limit = performance.now() + 4500;
+            while (!document.querySelector('figure img')?.naturalWidth && performance.now() < limit) {
+              await new Promise(resolve => setTimeout(resolve, 35));
+            }
+            return document.querySelector('figure img')?.naturalWidth === 24
+                && /assets\\/mose-[a-f0-9]{32}\\.png/.test(window.moshu.text())
+                && window.moshu.text().includes('保留正文。');
+            """, "native paste stores the image locally, inserts a relative link and renders the saved bytes",
+                    arguments: ["encoded": attachmentFixture.base64EncodedString()])
+        let attachmentNames = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("assets").path)
+        guard let imageAsset = attachmentNames.first(where: { $0.hasPrefix("mose-") }) else { throw CocoaError(.fileReadNoSuchFile) }
+        let archive = root.appendingPathComponent("图片归档", isDirectory: true)
+        try FileManager.default.createDirectory(at: archive, withIntermediateDirectories: false)
+        let attachedCopy = archive.appendingPathComponent("带图的副本.md")
+        try await saveTestDocument(attachmentModel, to: attachedCopy, operation: .saveAsOperation)
+        let movedAsset = try Data(contentsOf: archive.appendingPathComponent("assets/" + imageAsset))
+        let copiedMarkdown = try String(contentsOf: attachedCopy, encoding: .utf8)
+        let sourceUnedited = try Data(contentsOf: attachmentURL)
+        try require(movedAsset == attachmentFixture && copiedMarkdown.contains("assets/" + imageAsset) && sourceUnedited == attachmentBefore,
+                    "native Save As carries managed images to the other directory without changing the original")
+        let imageHTML = root.appendingPathComponent("本地图片实测.html")
+        try await attachmentWindow.writeExport(.html, to: imageHTML)
+        try require(try String(contentsOf: imageHTML, encoding: .utf8).contains("data:image/png;base64," + attachmentFixture.base64EncodedString()),
+                    "native standalone HTML embeds the inserted image")
+
         let technicalURL = root.appendingPathComponent("technical.md")
         let originalTechnical = try String(contentsOf: technicalURL, encoding: .utf8)
         let (technicalModel, technicalWindow) = try await openTestDocument(technicalURL)

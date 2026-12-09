@@ -182,6 +182,8 @@ final class MoshuDocument: NSDocument {
             return
         }
         let snapshot = markdown
+        do { try ImageAttachment.copy(from: assetSource, to: url, markdown: snapshot) }
+        catch { completion(error); return }
         let bytes = try? data(ofType: type)
         let previous = operation == .saveToOperation ? nil : HistoryStore.readBeforeSave(url)
         super.save(to: url, ofType: type, for: operation) { error in
@@ -241,6 +243,8 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
     private let page: WKWebView
     private let relay = MessageRelay()
     private let images = LocalImages()
+    private var imageSaveCompletion: ((Bool) -> Void)?
+    private var insertingImages = false
     private(set) var ready = false
     private(set) var workspace: WorkspaceSnapshot?
     private var workspaceBusy = false
@@ -306,6 +310,10 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
             if let text = payload["text"] as? String { model.edited(text) }
         case "save": model.save(nil)
         case "open": NSDocumentController.shared.openDocument(nil)
+        case "imagePick", "imageInsert":
+            if let id = payload["id"] as? Int {
+                insertImages(id, selected: action == "imagePick" ? nil : payload["images"] as? [[String: String]] ?? [])
+            }
         case "appearancePick": chooseAppearanceTheme()
         case "appearanceSave":
             if let value = payload["value"] as? String {
@@ -559,6 +567,72 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
             }
             run("window.moshu.appearanceImport(name, css)", ["name": url.lastPathComponent, "css": text])
         }
+    }
+
+    private func insertImages(_ id: Int, selected: [[String: String]]?) {
+        guard let window, let model = document as? MoshuDocument else { return }
+        guard !insertingImages else {
+            run("window.moshu.imageComplete(result)", ["result": ["id": id, "message": "当前正在处理图片，请稍后再试。"]])
+            return
+        }
+        insertingImages = true
+        Task {
+            var added: [[String: String]] = []
+            var skipped = 0
+            var message = ""
+            defer {
+                insertingImages = false
+                run("window.moshu.imageComplete(result)", ["result": ["id": id, "images": added, "skipped": skipped, "message": message]])
+            }
+            let input: [ImageAttachment?]
+            if let selected {
+                skipped = max(0, selected.count - ImageAttachment.maxCount)
+                input = selected.prefix(ImageAttachment.maxCount).map { item in
+                    guard let name = item["name"], let encoded = item["base64"],
+                          encoded.utf8.count <= ((ImageAttachment.maxImage + 2) / 3) * 4,
+                          let data = Data(base64Encoded: encoded) else { return nil }
+                    return ImageAttachment(name: name, data: data)
+                }
+            } else {
+                let panel = NSOpenPanel()
+                panel.title = "插入本地图片"
+                panel.prompt = "插入"
+                panel.allowsMultipleSelection = true
+                panel.allowedContentTypes = ImageAttachment.extensions.compactMap { UTType(filenameExtension: $0) }
+                guard await panel.beginSheetModal(for: window) == .OK else { return }
+                skipped = max(0, panel.urls.count - ImageAttachment.maxCount)
+                input = panel.urls.prefix(ImageAttachment.maxCount).map { try? ImageAttachment.read($0) }
+            }
+            var bytes = 0
+            let valid = input.compactMap { image -> ImageAttachment? in
+                guard let image, bytes + image.data.count <= ImageAttachment.maxBatch else { skipped += 1; return nil }
+                bytes += image.data.count
+                return image
+            }
+            guard !valid.isEmpty else {
+                message = "没有可插入的图片。请选择 16 MiB 以内的 PNG、JPG、GIF 或 WebP。"
+                return
+            }
+            if model.fileURL == nil {
+                let saved = await withCheckedContinuation { continuation in
+                    imageSaveCompletion = { continuation.resume(returning: $0) }
+                    model.save(withDelegate: self, didSave: #selector(imageSaveFinished(_:_:_:)), contextInfo: nil)
+                }
+                if !saved { message = "已取消保存，没有插入图片。"; return }
+            }
+            guard let file = model.fileURL else { message = "请先为文档选择保存位置。"; return }
+            do {
+                for image in valid { added.append(try image.write(beside: file)) }
+            } catch {
+                message = "部分或全部图片未插入：" + error.localizedDescription
+            }
+        }
+    }
+
+    @objc private func imageSaveFinished(_ document: NSDocument, _ success: Bool, _ context: UnsafeMutableRawPointer?) {
+        let completion = imageSaveCompletion
+        imageSaveCompletion = nil
+        completion?(success)
     }
 
     func chooseWord() {
@@ -862,6 +936,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     @objc func findOpen(_ sender: Any?) { editor?.run("window.moshu.findOpen()") }
     @objc func lineJump(_ sender: Any?) { editor?.run("window.moshu.lineJump()") }
+    @objc func imagePick(_ sender: Any?) { editor?.run("window.moshu.imagePick()") }
     @objc func documentZoom(_ sender: NSMenuItem) {
         if let step = sender.representedObject as? Int { editor?.run("window.moshu.documentZoom(step)", ["step": step]) }
     }
@@ -916,6 +991,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quick.target = self
         file.addItem(.separator())
         file.addItem(withTitle: "导入 Word…", action: #selector(importWord(_:)), keyEquivalent: "").target = self
+        file.addItem(withTitle: "插入本地图片…", action: #selector(imagePick(_:)), keyEquivalent: "").target = self
         file.addItem(withTitle: "批量导入文档…", action: #selector(importBatch(_:)), keyEquivalent: "").target = self
         file.addItem(withTitle: "保存", action: #selector(NSDocument.save(_:)), keyEquivalent: "s")
         let saveAs = file.addItem(withTitle: "另存为…", action: #selector(NSDocument.saveAs(_:)), keyEquivalent: "s")

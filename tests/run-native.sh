@@ -31,6 +31,7 @@ for i in range(1, 28):
 text += '\n## 最后一页哨兵\n\n末页内容必须保留。\n'
 (dest / 'export.md').write_text(text)
 (dest / 'images.md').write_text('# 本地图片\n\n![图](./同目录%20图片.png)\n\n![远程图](https://example.invalid/image.png)\n', encoding='utf-8')
+(dest / 'attachments.md').write_text('# 图片附件\n\n保留正文。\n', encoding='utf-8')
 PY
 magick -size 24x24 xc:'#456e59' "$temp/同目录 图片.png"
 python3 tests/verify-raster.py fixture "$temp"
@@ -53,6 +54,7 @@ if [[ -n "${MOSE_EXPORT_TEST_ARTIFACTS:-}" ]]; then
     done
     if [[ -f "$temp/兼容写法.html" ]]; then cp "$temp/兼容写法.html" "$MOSE_EXPORT_TEST_ARTIFACTS/"; fi
     if [[ -f "$temp/目录验收.html" ]]; then cp "$temp/目录验收.html" "$MOSE_EXPORT_TEST_ARTIFACTS/"; fi
+    if [[ -f "$temp/本地图片实测.html" ]]; then cp "$temp/本地图片实测.html" "$MOSE_EXPORT_TEST_ARTIFACTS/"; fi
     for item in "$temp/主题实测.html" "$temp/主题实测.png" "$temp/主题实测.pdf"; do
         if [[ -f "$item" ]]; then cp "$item" "$MOSE_EXPORT_TEST_ARTIFACTS/"; fi
     done

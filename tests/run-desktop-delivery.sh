@@ -37,6 +37,11 @@ child=""
 "$exe" tests/desktop-delivery.cjs "$fixture/crash/original.md" reopen
 node --test tests/theme-css.mjs
 node --test tests/search-engine.cjs
+node --test tests/attachments.cjs
+mkdir "$fixture/attachments"
+printf '# 本地图片\n\n现有正文。\n' > "$fixture/attachments/原稿.md"
+magick -size 24x24 xc:'#456e59' "$fixture/attachments/截图.png"
+"$exe" tests/desktop-attachments.cjs "$fixture/attachments/原稿.md"
 mkdir -p "$fixture/search/手册"
 printf '\357\273\277# 发布笔记\r\n\r\n原始版本。\r\n' > "$fixture/search/发布笔记.md"
 printf '# 嵌套笔记\n\n😀 深层命中\n' > "$fixture/search/手册/源笔记.md"

@@ -16,6 +16,7 @@ import { setupRecovery } from './recovery.js'
 import { setupHistory } from './history-panel.js'
 import { DocumentTOC, findHeading, renderDocumentTOCs, richHeadings, sourceHeadings } from './document-links.js'
 import { setupAppearance } from './appearance.js'
+import { setupImageInsertion } from './attachments.js'
 
 const byId = (id) => document.getElementById(id)
 const workspace = byId('scroll')
@@ -198,6 +199,7 @@ function status() {
 
 function formatState(instance = editor) {
   byId('insert-math').disabled = mode !== 'rich' || guarded || reading
+  byId('insert-image').disabled = reading || (mode === 'rich' && guarded)
   for (const button of tools) {
     button.disabled = mode !== 'rich' || guarded || reading
     if (button.hasAttribute('aria-pressed')) {
@@ -392,6 +394,10 @@ byId('format-toggle').onclick = () => showFormatting(byId('format').hidden)
 byId('format-toggle').onmousedown = event => event.preventDefault()
 byId('insert-math').onmousedown = event => event.preventDefault()
 byId('insert-math').onclick = () => { showFormatting(false); insertMath(editor) }
+const attachments = setupImageInsertion({ native, editor, source, mode: () => mode, text: () => markdown,
+  writable: () => !reading && (mode === 'source' || editor.isEditable), notice: linkNotice })
+byId('insert-image').onmousedown = event => event.preventDefault()
+byId('insert-image').onclick = () => { showFormatting(false); attachments.pick() }
 byId('focus-toggle').onclick = toggleFocus
 byId('read-toggle').onclick = toggleReading
 byId('read-mode').onclick = toggleReading
@@ -587,6 +593,7 @@ function revealWorkspaceMatch(line, column, match) {
 
 window.moshu = {
   load(text, name) {
+    attachments.reset()
     pendingHeadingFragment = null
     linkNotice()
     markdown = savedText = text
@@ -617,6 +624,8 @@ window.moshu = {
   workspaceCurrent: folders.current,
   findOpen: findTools.open,
   lineJump: openLineJump,
+  imagePick: attachments.pick,
+  imageComplete: attachments.complete,
   documentZoom: stepDocumentZoom,
   exportSnapshot,
   rasterWidth() {

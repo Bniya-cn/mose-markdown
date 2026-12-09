@@ -8,6 +8,7 @@ const { scanWorkspace, resolveWorkspaceFile, relativeToRoot, searchWorkspace, re
 const { HistoryStore, singleLimit } = require('./history.cjs')
 const { DraftStore } = require('./drafts.cjs')
 const { createExportHTML, readDocumentImage, captureExportImage } = require('./export.cjs')
+const { maxImage, maxBatch, maxCount, extensions, imageAttachment, readAttachment, writeAttachment, copyAttachments } = require('./attachments.cjs')
 const conversion = require('./conversion.cjs')
 const { readWord, saveWordImport } = require('./import.cjs')
 
@@ -203,6 +204,7 @@ async function save(model, saveAs = false) {
     if (!path.extname(target)) target += '.md'
   }
   const text = await call(model, 'text')
+  await copyAttachments(model.file || model.restored?.path, target, text)
   const bytes = encode(text, model.base)
   const prior = target === model.file ? model.base.bytes : null
   if (!prior || !bytes.equals(prior)) {
@@ -222,6 +224,38 @@ async function save(model, saveAs = false) {
   if (process.platform === 'darwin') model.win.setRepresentedFilename(target)
   title(model)
   return true
+}
+
+async function insertImages(model, message) {
+  const result = { id: message.id, images: [], skipped: 0, message: '' }
+  try {
+    let input
+    if (message.action === 'imagePick') {
+      const choice = await dialog.showOpenDialog(model.win, { title: '插入本地图片', buttonLabel: '插入',
+        properties: ['openFile', 'multiSelections'], filters: [{ name: '本地图片', extensions }] })
+      if (choice.canceled) return
+      result.skipped = Math.max(0, choice.filePaths.length - maxCount)
+      input = await Promise.all(choice.filePaths.slice(0, maxCount).map(file => readAttachment(file).catch(() => null)))
+    } else {
+      result.skipped = Math.max(0, message.images.length - maxCount)
+      input = message.images.slice(0, maxCount).map(item =>
+        item && typeof item.name === 'string' && typeof item.base64 === 'string' && item.base64.length <= Math.ceil(maxImage / 3) * 4
+          ? imageAttachment(item.name, Buffer.from(item.base64, 'base64')) : null)
+    }
+    let bytes = 0
+    const images = input.filter(image => {
+      if (!image || bytes + image.data.length > maxBatch) { result.skipped++; return false }
+      bytes += image.data.length
+      return true
+    })
+    if (!images.length) { result.message = '没有可插入的图片。请选择 16 MiB 以内的 PNG、JPG、GIF 或 WebP。'; return }
+    if (!model.file && !await save(model)) { result.message = '已取消保存，没有插入图片。'; return }
+    for (const image of images) result.images.push(await writeAttachment(model.file, image))
+  } catch (error) {
+    result.message = '部分或全部图片未插入：' + String(error.message ?? error)
+  } finally {
+    if (!model.win.isDestroyed()) await call(model, 'imageComplete', result)
+  }
 }
 async function syncWorkspace(model, reveal = false) {
   if (!model.ready || !model.workspace) return
@@ -431,6 +465,10 @@ ipcMain.on('mose:message', (event, message) => {
     title(model)
   } else if (message.action === 'open') {
     task(model, () => openDialog(model))
+  } else if (Number.isSafeInteger(message.id) && (message.action === 'imagePick'
+      || (message.action === 'imageInsert' && Array.isArray(message.images)))) {
+    if (model.busy) call(model, 'imageComplete', { id: message.id, message: '当前有操作正在进行，请稍后再插入。' }).catch(() => {})
+    else task(model, () => insertImages(model, message))
   } else if (message.action === 'appearancePick') {
     task(model, async () => {
       const choice = await dialog.showOpenDialog(model.win, { title: '导入正文 CSS 主题', buttonLabel: '预览',
@@ -537,6 +575,7 @@ app.whenReady().then(async () => {
       item('新建', 'CmdOrCtrl+N', () => createWindow()),
       item('打开…', 'CmdOrCtrl+O', () => { const model = current(); task(model, () => openDialog(model)) }),
       item('导入 Word…', undefined, () => { const model = current(); task(model, () => importWord(model)) }),
+      item('插入本地图片…', undefined, () => action('imagePick')),
       item('批量导入文档…', undefined, () => { const model = current(); task(model, () => importBatch(model)) }),
       item('打开文件夹…', undefined, () => { const model = current(); task(model, () => pickWorkspace(model)) }),
       item('快速打开…', 'CmdOrCtrl+Shift+O', () => action('quickOpen')),

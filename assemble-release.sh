@@ -61,7 +61,7 @@ for cpu in x64 arm64; do
       assert.equal(manifest.main,"main.cjs");
       for (const entry of ["web/editor.js","web/legacy-environment.js","web/sequence-diagram-raphael-min.js","web/export-image-layout.js","web/conversion-formats.json","web/index.html","web/style.css","web/export.css","web/export.html","web/fonts/KaTeX_Main-Regular.woff2"])
         assert.deepEqual(extractFile(asar,entry),readFileSync("build/"+entry),entry);
-      for (const entry of ["main.cjs","workspace.cjs","document.cjs","preload.cjs","export.cjs","import.cjs","conversion.cjs","drafts.cjs","history.cjs"])
+      for (const entry of ["main.cjs","workspace.cjs","document.cjs","preload.cjs","export.cjs","import.cjs","conversion.cjs","drafts.cjs","history.cjs","attachments.cjs"])
         assert.deepEqual(extractFile(asar,entry),readFileSync("desktop/"+entry),entry);
       assert.deepEqual(extractFile(asar,"search-engine.cjs"),readFileSync("build/web/search-runtime.cjs"));
     ' "$win_bundle/resources/app.asar" "$version"

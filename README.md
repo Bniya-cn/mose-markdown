@@ -22,7 +22,7 @@
 
 墨色是一个独立的简体中文桌面编辑器。菜单和排版工具用到时再打开；写作、搜索、版本历史和导出都在本机完成。文档还是普通 UTF-8 Markdown，可以交给其他编辑器继续使用。
 
-**1.3 新增**：状态栏可缩放整个文档。长稿和笔记目录支持整词、正则和精确跳转，在当前文档里也能用捕获分组替换。
+**1.4 新增**：截图可以直接粘贴，图片也能拖进正文。附件留在文档旁边，另存到其他目录时跟着走。
 
 <details>
   <summary>预览独立图表查看器</summary>
@@ -35,6 +35,7 @@
 | 打开已有技术文档 | 在正文显示 LaTeX、化学式、Mermaid、`flow` / `flowchart` 和 `sequence`；点击脚注可跳到定义再返回。 |
 | 阅读大图和长流程 | 点击「放大查看」进入独立画布。支持拖动平移、滚轮缩放、输入比例和调整查看区，`Esc` 回到正文。 |
 | 放大整个文档 | 点底部的百分比，选择 50%–300%。文字、表格、公式和图表一起缩放，源码模式沿用该比例。 |
+| 整理截图和插图 | 粘贴、拖入或选取本地图片。磁盘上仍是普通 `.md` 与 `assets`，重复插入会复用相同图片。 |
 | 继续写 Typora 或 GitHub 的文档 | 渲染文内目录、上下标、五种中文提示块和高亮，保存时保留 Markdown 写法。 |
 | 沿用习惯的排版 | 内置三套主题，可调字体、字号、行距、正文宽度和段落间距。兼容一部分旧版 Typora CSS，详见 [外观与排版](开始使用.md#外观与排版)。 |
 | 把旧文档带进来 | 内置 Word 导入，也能用本机 Pandoc 批量导入 EPUB、ODT、HTML 等旧稿。每份结果各自有 Markdown 与图片文件，原件保留。 |
@@ -73,7 +74,7 @@ npm ci --ignore-scripts
 ./tests/run-native.sh
 ./tests/run-draft-recovery.sh
 ./tests/run-desktop-delivery.sh
-node --test tests/windows-document.cjs tests/workspace.cjs tests/workspace-history.cjs tests/linked-markdown.cjs tests/search-engine.cjs
+node --test tests/windows-document.cjs tests/workspace.cjs tests/workspace-history.cjs tests/linked-markdown.cjs tests/search-engine.cjs tests/attachments.cjs
 node package-windows.mjs
 node package-windows.mjs --arm64
 ./assemble-release.sh /path/to/an/existing/output-directory
