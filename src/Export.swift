@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import ImageIO
 import WebKit
 import UniformTypeIdentifiers
 
@@ -68,12 +69,16 @@ final class PDFExport: NSObject, WKNavigationDelegate {
     private let page = WKWebView(frame: NSRect(x: 0, y: 0, width: 507, height: 760))
     private var loading: CheckedContinuation<Void, Error>?
 
-    func write(_ html: String, to url: URL) async throws {
+    private func load(_ html: String) async throws {
         page.navigationDelegate = self
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             loading = continuation
             if page.loadHTMLString(html, baseURL: nil) == nil { finish(CocoaError(.fileReadUnknown)) }
         }
+    }
+
+    func write(_ html: String, to url: URL) async throws {
+        try await load(html)
         let rawLayout = try await page.callAsyncJavaScript("""
             const main = document.querySelector('main');
             Object.assign(main.style, { margin: '0', width: '100%', maxWidth: 'none' });
@@ -116,6 +121,49 @@ final class PDFExport: NSObject, WKNavigationDelegate {
             top = end
         }
         output.closePDF()
+        try (bytes as Data).write(to: url, options: .atomic)
+    }
+
+    func writeImage(_ html: String, format: UTType, to url: URL) async throws {
+        let width = 820
+        page.setFrameSize(NSSize(width: width, height: 1080))
+        try await load(html)
+        guard let resources = Bundle.main.resourceURL else { throw CocoaError(.fileReadUnknown) }
+        let prepare = try String(contentsOf: resources.appendingPathComponent("Web/export-image-layout.js"), encoding: .utf8)
+        let raw = try await page.callAsyncJavaScript("return await (\(prepare))()", arguments: [:], in: nil, contentWorld: .page)
+        guard let layout = raw as? [String: Int], layout["width"] == width,
+              let height = layout["height"], height > 0 else { throw CocoaError(.fileReadCorruptFile) }
+        guard height <= 16_000 else {
+            throw NSError(domain: "MoshuExport", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "图片高度超过 16,000 像素。请分段导出，或改用 PDF。"
+            ])
+        }
+        guard let output = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                     bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                     bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { throw CocoaError(.fileWriteUnknown) }
+        output.setFillColor(gray: 1, alpha: 1)
+        output.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        for y in stride(from: 0, to: height, by: 720) {
+            let rows = min(720, height - y)
+            let capture = WKPDFConfiguration()
+            capture.rect = CGRect(x: 0, y: y, width: width, height: rows)
+            let slice = try await page.pdf(configuration: capture)
+            guard let input = CGDataProvider(data: slice as CFData),
+                  let rendered = CGPDFDocument(input)?.page(at: 1) else { throw CocoaError(.fileReadCorruptFile) }
+            let destination = CGRect(x: 0, y: height - y - rows, width: width, height: rows)
+            output.saveGState()
+            output.clip(to: destination)
+            output.concatenate(rendered.getDrawingTransform(.mediaBox, rect: destination, rotate: 0, preserveAspectRatio: false))
+            output.drawPDFPage(rendered)
+            output.restoreGState()
+        }
+        let bytes = NSMutableData()
+        guard let image = output.makeImage(),
+              let encoder = CGImageDestinationCreateWithData(bytes as CFMutableData, format.identifier as CFString, 1, nil)
+        else { throw CocoaError(.fileWriteUnknown) }
+        let options: CFDictionary? = format == .jpeg ? [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary : nil
+        CGImageDestinationAddImage(encoder, image, options)
+        guard CGImageDestinationFinalize(encoder) else { throw CocoaError(.fileWriteUnknown) }
         try (bytes as Data).write(to: url, options: .atomic)
     }
 

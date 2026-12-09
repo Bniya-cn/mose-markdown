@@ -28,7 +28,7 @@ mac="墨色 $version macOS"
 source="墨色 $version 源码"
 mkdir "$temp/$mac" "$temp/$source"
 codesign --verify --strict "$app"
-for asset in editor.js legacy-environment.js sequence-diagram-raphael-min.js; do
+for asset in editor.js legacy-environment.js sequence-diagram-raphael-min.js export-image-layout.js; do
     cmp "build/web/$asset" "$app/Contents/Resources/Web/$asset"
 done
 ditto "$app" "$temp/$mac/墨色.app"
@@ -56,7 +56,7 @@ for cpu in x64 arm64; do
       const manifest=JSON.parse(extractFile(asar,"package.json").toString());
       assert.equal(manifest.version,version);
       assert.equal(manifest.main,"main.cjs");
-      for (const entry of ["web/editor.js","web/legacy-environment.js","web/sequence-diagram-raphael-min.js","web/index.html","web/style.css","web/fonts/KaTeX_Main-Regular.woff2"])
+      for (const entry of ["web/editor.js","web/legacy-environment.js","web/sequence-diagram-raphael-min.js","web/export-image-layout.js","web/index.html","web/style.css","web/fonts/KaTeX_Main-Regular.woff2"])
         assert.deepEqual(extractFile(asar,entry),readFileSync("build/"+entry),entry);
       for (const entry of ["main.cjs","workspace.cjs","document.cjs","preload.cjs","export.cjs","import.cjs","drafts.cjs","history.cjs"])
         assert.deepEqual(extractFile(asar,entry),readFileSync("desktop/"+entry),entry);

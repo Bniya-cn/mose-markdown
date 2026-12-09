@@ -29,15 +29,22 @@ text += '\n## 最后一页哨兵\n\n末页内容必须保留。\n'
 (dest / 'images.md').write_text('# 本地图片\n\n![图](./同目录%20图片.png)\n\n![远程图](https://example.invalid/image.png)\n', encoding='utf-8')
 PY
 magick -size 24x24 xc:'#456e59' "$temp/同目录 图片.png"
+python3 tests/verify-raster.py fixture "$temp"
 status=0
 MOSE_DRAFT_TEST_DIR="$temp/drafts" MOSE_HISTORY_TEST_DIR="$temp/history" build/墨色验收.app/Contents/MacOS/Moshu --smoke-test "$temp" -AppleLanguages '(en-US)' || status=$?
 if [[ "$status" == 0 ]]; then
     python3 tests/verify-word.py "$temp/Word导出实测.docx" '这句来自尚未保存的修改。' || status=$?
 fi
+if [[ "$status" == 0 ]]; then
+    python3 tests/verify-raster.py check "$temp/PNG长图实测.png" "$temp/JPG长图实测.jpg" || status=$?
+fi
 
 if [[ -n "${MOSE_EXPORT_TEST_ARTIFACTS:-}" ]]; then
     mkdir -p "$MOSE_EXPORT_TEST_ARTIFACTS"
     for item in "$temp/离线验证.html" "$temp/离线验证.pdf" "$temp/旧图表离线示例.html" "$temp/Word导出实测.docx"; do
+        if [[ -f "$item" ]]; then cp "$item" "$MOSE_EXPORT_TEST_ARTIFACTS/"; fi
+    done
+    for item in "$temp/PNG长图实测.png" "$temp/JPG长图实测.jpg"; do
         if [[ -f "$item" ]]; then cp "$item" "$MOSE_EXPORT_TEST_ARTIFACTS/"; fi
     done
     if [[ -d "$temp/Word导出实测 - Word 导入" ]]; then

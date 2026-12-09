@@ -14,6 +14,8 @@ dialog.showSaveDialog = async (_window, options) => ({
   canceled: false,
   filePath: path.join(root, options.title === '导出 HTML' ? '结果.html'
     : options.title === '导出 PDF' ? '结果.pdf'
+    : options.title === '导出 PNG 图片' ? '结果.png'
+    : options.title === '导出 JPG 图片' ? '结果.jpg'
     : options.title === '导出 Word（.docx）' ? '结果.docx' : '恢复副本.md'),
 })
 require('../build/electron-app/main.cjs')
@@ -32,7 +34,9 @@ app.whenReady().then(async () => {
   const window = await until(() => BrowserWindow.getAllWindows()[0], 'editor window')
   const run = command => window.webContents.executeJavaScript(command)
   const before = await fs.readFile(original, 'utf8')
-  const after = before + '\n只存在于未保存草稿中的工作。\n'
+  const after = before + (mode === 'raster'
+    ? '\n## 末段：仅在未保存的草稿中\n\n![末段标记](./raster-bottom.png)\n'
+    : '\n只存在于未保存草稿中的工作。\n')
   await until(() => run("!!window.moseNative && !!document.querySelector('.tiptap h1')"), 'document is ready')
   if (mode === 'reopen') {
     assert.equal(await run('window.moshu.text()'), before)
@@ -73,6 +77,37 @@ app.whenReady().then(async () => {
   await until(() => BrowserWindow.getFocusedWindow()?.id === window.id, 'editor focus for menu item')
   const exportMenu = Menu.getApplicationMenu().items.find(item => item.label === '文件')
     .submenu.items.find(item => item.label === '导出').submenu
+  if (mode === 'raster') {
+    let exportError
+    dialog.showMessageBox = async (_parent, options) => {
+      exportError = options.detail
+      return { response: 0 }
+    }
+    const pngItem = exportMenu.items.find(item => item.label === 'PNG 图片…')
+    const jpgItem = exportMenu.items.find(item => item.label === 'JPG 图片…')
+    assert.ok(pngItem && jpgItem, 'native export menu exposes PNG and JPG')
+    pngItem.click()
+    const png = await until(() => fs.readFile(path.join(root, '结果.png')).catch(() => null), 'PNG export file')
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+    await until(() => BrowserWindow.getAllWindows().length === 1, 'PNG export renderer closed')
+    window.focus()
+    await until(() => BrowserWindow.getFocusedWindow()?.id === window.id, 'editor focus after exporting PNG')
+    jpgItem.click()
+    const jpg = await until(() => fs.readFile(path.join(root, '结果.jpg')).catch(() => null), 'JPG export file')
+    assert.equal(jpg.subarray(0, 2).toString('hex'), 'ffd8')
+    await until(() => BrowserWindow.getAllWindows().length === 1, 'JPG export renderer closed')
+    await run("{ const field=document.querySelector('#markdown'); field.value="
+      + JSON.stringify(after.repeat(4)) + "; field.dispatchEvent(new Event('input',{bubbles:true})); }")
+    window.focus()
+    await until(() => BrowserWindow.getFocusedWindow()?.id === window.id, 'editor focus after exporting JPG')
+    pngItem.click()
+    assert.match(await until(() => exportError, 'oversized export error'), /超过.*像素.*PDF/)
+    assert.deepEqual(await fs.readFile(path.join(root, '结果.png')), png, 'the rejected export does not overwrite an existing image')
+    assert.equal(await fs.readFile(original, 'utf8'), before)
+    console.log('PASS Electron native menu exports PNG/JPG, preserves Markdown and rejects oversized output without overwriting')
+    app.exit(0)
+    return
+  }
   if (mode === 'word') {
     exportMenu.items.find(item => item.label === 'Word（.docx）…').click()
     const word = await until(() => fs.readFile(path.join(root, '结果.docx')).catch(() => null), 'Word export file')

@@ -490,6 +490,21 @@ extension AppDelegate {
         try require(afterExport == beforeExport && exportModel.isDocumentEdited,
                     "HTML and PDF export do not save or alter the original Markdown")
 
+        let rasterURL = root.appendingPathComponent("raster.md")
+        let (rasterModel, rasterWindow) = try await openTestDocument(rasterURL)
+        let beforeRaster = try Data(contentsOf: rasterURL)
+        try await check(rasterWindow, """
+            window.moshu.mode();
+            const field = document.querySelector('#markdown');
+            field.value += '\\n## 末段：仅在未保存的草稿中\\n\\n![末段标记](./raster-bottom.png)\\n';
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+            return !document.querySelector('#source').hidden;
+            """, "image export has an unsaved final block")
+        try await rasterWindow.writeExport(.png, to: root.appendingPathComponent("PNG长图实测.png"))
+        try await rasterWindow.writeExport(.jpeg, to: root.appendingPathComponent("JPG长图实测.jpg"))
+        try require(try Data(contentsOf: rasterURL) == beforeRaster && rasterModel.isDocumentEdited,
+                    "native PNG and JPG export keep the source file and unsaved editing state")
+
         let failure = MoshuDocument()
         var rejected = false
         do {

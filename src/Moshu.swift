@@ -419,7 +419,8 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
     func exportDocument(_ format: UTType) {
         guard ready, let window else { return }
         let save = NSSavePanel()
-        let label = format == .wordDocument ? "Word（.docx）" : format == .pdf ? "PDF" : "HTML"
+        let labels: [UTType: String] = [.wordDocument: "Word（.docx）", .pdf: "PDF", .png: "PNG 图片", .jpeg: "JPG 图片"]
+        let label = labels[format] ?? "HTML"
         save.title = "导出 " + label
         save.prompt = "导出"
         save.nameFieldLabel = "文件名："
@@ -464,6 +465,7 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
         }
         let html = try DocumentExport.html(snapshot: snapshot, source: source)
         if format == .pdf { try await PDFExport().write(html, to: target) }
+        else if format == .png || format == .jpeg { try await PDFExport().writeImage(html, format: format, to: target) }
         else { try Data(html.utf8).write(to: target, options: .atomic) }
     }
 
@@ -648,6 +650,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func exportHTML(_ sender: Any?) { editor?.exportDocument(.html) }
     @objc func exportPDF(_ sender: Any?) { editor?.exportDocument(.pdf) }
     @objc func exportWord(_ sender: Any?) { editor?.exportDocument(.wordDocument) }
+    @objc func exportPNG(_ sender: Any?) { editor?.exportDocument(.png) }
+    @objc func exportJPG(_ sender: Any?) { editor?.exportDocument(.jpeg) }
     @objc func importWord(_ sender: Any?) { activeOrNewEditor()?.chooseWord() }
     @objc func findOpen(_ sender: Any?) { editor?.run("window.moshu.findOpen()") }
     @objc func toggleFocus(_ sender: Any?) { editor?.run("window.moshu.focus()") }
@@ -706,6 +710,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         export.addItem(withTitle: "HTML…", action: #selector(exportHTML(_:)), keyEquivalent: "").target = self
         export.addItem(withTitle: "PDF…", action: #selector(exportPDF(_:)), keyEquivalent: "").target = self
         export.addItem(withTitle: "Word（.docx）…", action: #selector(exportWord(_:)), keyEquivalent: "").target = self
+        export.addItem(withTitle: "PNG 图片…", action: #selector(exportPNG(_:)), keyEquivalent: "").target = self
+        export.addItem(withTitle: "JPG 图片…", action: #selector(exportJPG(_:)), keyEquivalent: "").target = self
         let exportMenu = NSMenuItem(title: "导出", action: nil, keyEquivalent: "")
         exportMenu.submenu = export
         file.addItem(exportMenu)

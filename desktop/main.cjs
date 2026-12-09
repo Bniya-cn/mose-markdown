@@ -7,7 +7,7 @@ const { decode, encode, saveFile } = require('./document.cjs')
 const { scanWorkspace, resolveWorkspaceFile, relativeToRoot, searchWorkspace, resolveLinkedMarkdown } = require('./workspace.cjs')
 const { HistoryStore, singleLimit } = require('./history.cjs')
 const { DraftStore } = require('./drafts.cjs')
-const { createExportHTML, readDocumentImage } = require('./export.cjs')
+const { createExportHTML, readDocumentImage, captureExportImage } = require('./export.cjs')
 const { readWord, saveWordImport } = require('./import.cjs')
 
 const entry = path.join(__dirname, 'web', 'index.html')
@@ -81,9 +81,15 @@ function clearDraft(model) {
     if (model.ready && !model.win.isDestroyed()) call(model, 'recoveryProblem', '本地草稿暂未清理。').catch(() => {})
   }
 }
+function exportLabel(format) {
+  if (format === 'docx') return 'Word（.docx）'
+  const ext = format.toUpperCase()
+  return format === 'png' || format === 'jpg' ? ext + ' 图片' : ext
+}
+
 async function exportDocument(model, format) {
   if (!model?.ready) return
-  const label = format === 'docx' ? 'Word（.docx）' : format.toUpperCase()
+  const label = exportLabel(format)
   const output = await dialog.showSaveDialog(model.win, {
     title: '导出 ' + label, buttonLabel: '导出', nameFieldLabel: '文件名：',
     defaultPath: name(model).replace(/\.[^.]+$/, '') + '.' + format,
@@ -115,12 +121,16 @@ async function exportDocument(model, format) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'mose-print-'))
   const pagePath = path.join(temp, 'print.html')
   const render = new BrowserWindow({
-    show: false, width: 820, height: 1080,
+    show: false, width: 820, height: 1080, useContentSize: format === 'png' || format === 'jpg',
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
   })
   try {
     await fs.writeFile(pagePath, html)
     await render.loadFile(pagePath)
+    if (format === 'png' || format === 'jpg') {
+      await saveFile(target, await captureExportImage(render.webContents, format))
+      return
+    }
     await render.webContents.executeJavaScript('Promise.all([document.fonts.ready, ...Array.from(document.images, img => img.decode().catch(() => {}))]).then(() => true)')
     const bytes = await render.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true, pageSize: 'A4' })
     await saveFile(target, bytes)
@@ -417,7 +427,7 @@ app.whenReady().then(async () => {
       item('搜索工作区正文…', 'CmdOrCtrl+Shift+F', () => action('workspaceContentSearch')),
       item('保存', 'CmdOrCtrl+S', () => { const model = current(); task(model, () => save(model)) }),
       item('另存为…', 'CmdOrCtrl+Shift+S', () => { const model = current(); task(model, () => save(model, true)) }),
-      { label: '导出', submenu: ['html', 'pdf', 'docx'].map(format => item((format === 'docx' ? 'Word（.docx）' : format.toUpperCase()) + '…', undefined, () => {
+      { label: '导出', submenu: ['html', 'pdf', 'docx', 'png', 'jpg'].map(format => item(exportLabel(format) + '…', undefined, () => {
         const model = current(); task(model, () => exportDocument(model, format))
       })) },
       item('恢复草稿…', undefined, () => { const model = current(); task(model, () => listDrafts(model, true)) }),
