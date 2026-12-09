@@ -1,4 +1,5 @@
 import Foundation
+import JavaScriptCore
 
 struct WorkspaceSnapshot: Sendable {
     private static let markdownExtensions: Set<String> = ["md", "markdown", "mdown", "mkd"]
@@ -115,17 +116,35 @@ struct WorkspaceSearchReply: Sendable {
     var hits: [Hit] = []
     var skipped = 0
     var limited = false
+    var error: String?
 
     var display: [String: Any] {
-        ["hits": hits.map(\.display), "skipped": skipped, "limited": limited]
+        var output: [String: Any] = ["hits": hits.map(\.display), "skipped": skipped, "limited": limited]
+        if let error { output["error"] = error }
+        return output
     }
 }
 
 extension WorkspaceSnapshot {
-    func search(_ phrase: String, caseSensitive: Bool, unsaved: [String: String]) -> WorkspaceSearchReply? {
+    func search(_ phrase: String, caseSensitive: Bool, wholeWord: Bool, regex: Bool, unsaved: [String: String]) -> WorkspaceSearchReply? {
         var reply = WorkspaceSearchReply(limited: limited)
         guard !phrase.isEmpty, phrase.utf16.count <= 240 else { return reply }
-        let options: String.CompareOptions = caseSensitive ? [.literal] : [.literal, .caseInsensitive]
+        guard let url = Bundle.main.url(forResource: "search-runtime", withExtension: "cjs", subdirectory: "Web"),
+              let script = try? String(contentsOf: url, encoding: .utf8), let context = JSContext() else {
+            reply.error = "无法载入本地搜索引擎。"
+            return reply
+        }
+        context.evaluateScript(script, withSourceURL: url)
+        let options = ["caseSensitive": caseSensitive, "wholeWord": wholeWord, "regex": regex]
+        guard let search = context.objectForKeyedSubscript("MoseSearch")?.invokeMethod("compileSearch", withArguments: [phrase, options]),
+              !search.isUndefined else {
+            reply.error = "无法启动本地搜索引擎。"
+            return reply
+        }
+        if let error = search.forProperty("error"), !error.isUndefined {
+            reply.error = error.toString()
+            return reply
+        }
         let maxBytes = 4 * 1024 * 1024
         var total = 0
         for entry in files {
@@ -149,13 +168,17 @@ extension WorkspaceSnapshot {
                 let trimmed = decoded.hasPrefix("\u{FEFF}") ? String(decoded.dropFirst()) : decoded
                 text = trimmed.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
             }
-            for (index, row) in text.components(separatedBy: "\n").enumerated() {
-                guard let range = row.range(of: phrase, options: options) else { continue }
-                reply.hits.append(.init(file: entry, line: index + 1, column: NSRange(range, in: row).location,
-                                        match: String(row[range]), before: String(row[..<range.lowerBound].suffix(42)),
-                                        after: String(row[range.upperBound...].prefix(72))))
-                if reply.hits.count >= 120 { reply.limited = true; break }
+            guard let rows = search.invokeMethod("rows", withArguments: [text, 120 - reply.hits.count])?.toArray() as? [[String: Any]] else {
+                reply.error = "未能完成工作区搜索。"
+                return reply
             }
+            for row in rows {
+                guard let line = row["line"] as? Int, let column = row["column"] as? Int,
+                      let match = row["match"] as? String, let before = row["before"] as? String,
+                      let after = row["after"] as? String else { continue }
+                reply.hits.append(.init(file: entry, line: line, column: column, match: match, before: before, after: after))
+            }
+            if reply.hits.count >= 120 { reply.limited = true }
         }
         return reply
     }

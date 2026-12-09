@@ -14,6 +14,8 @@ export function setupFolderPanel({ native }) {
   let requestID = 0
   let pending
   const matchCase = byId('quick-case')
+  const matchWord = byId('quick-word')
+  const matchRegex = byId('quick-regex')
 
   function request(action, fields = {}) {
     if (native) native.postMessage({ action, ...fields })
@@ -82,7 +84,7 @@ export function setupFolderPanel({ native }) {
     byId('quick-filenames').setAttribute('aria-pressed', String(!value))
     byId('quick-content').setAttribute('aria-pressed', String(value))
     byId('quick-title').textContent = value ? '搜索工作区正文' : '快速打开工作区文件'
-    byId('quick-case-option').hidden = !value
+    byId('quick-search-options').hidden = !value
     query.placeholder = value ? '搜索 Markdown 文件中的文字…' : '输入文件名或路径…'
     refreshResults(true)
   }
@@ -126,7 +128,7 @@ export function setupFolderPanel({ native }) {
         : !phrase ? '输入要在工作区中查找的文字。' : '正在搜索…'
       resultsView.replaceChildren()
       if (ready) pending = setTimeout(() => request('workspaceSearch', {
-        request: serial, query: phrase, caseSensitive: matchCase.checked,
+        request: serial, query: phrase, caseSensitive: matchCase.checked, wholeWord: matchWord.checked, regex: matchRegex.checked,
       }), 160)
       return
     }
@@ -164,7 +166,7 @@ export function setupFolderPanel({ native }) {
   }
   byId('quick-filenames').onclick = () => { selectMode(false); query.focus() }
   byId('quick-content').onclick = () => { selectMode(true); query.focus() }
-  matchCase.onchange = () => refreshResults(true)
+  for (const option of [matchCase, matchWord, matchRegex]) option.onchange = () => refreshResults(true)
   dialog.addEventListener('close', () => { requestID++; clearTimeout(pending) })
   byId('sidebar-outline').onclick = () => show('outline')
   byId('sidebar-files').onclick = () => show('files')
@@ -204,7 +206,7 @@ export function setupFolderPanel({ native }) {
       results = reply.hits
       const partial = reply.limited ? ' · 已达到搜索上限，可缩小范围' : ''
       const skipped = reply.skipped ? ' · 跳过 ' + reply.skipped + ' 个不可读或过大的文件' : ''
-      byId('quick-state').textContent = (results.length ? results.length + ' 行命中' : '没有匹配的正文。') + partial + skipped
+      byId('quick-state').textContent = reply.error || (results.length ? results.length + ' 行命中' : '没有匹配的正文。') + partial + skipped
       resultsView.replaceChildren(...results.map(makeMatch))
       indicate()
     },

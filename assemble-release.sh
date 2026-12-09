@@ -28,7 +28,7 @@ mac="墨色 $version macOS"
 source="墨色 $version 源码"
 mkdir "$temp/$mac" "$temp/$source"
 codesign --verify --strict "$app"
-for asset in editor.js style.css index.html export.css export.html legacy-environment.js sequence-diagram-raphael-min.js export-image-layout.js conversion-formats.json; do
+for asset in editor.js style.css index.html export.css export.html legacy-environment.js sequence-diagram-raphael-min.js export-image-layout.js conversion-formats.json search-runtime.cjs; do
     cmp "build/web/$asset" "$app/Contents/Resources/Web/$asset"
 done
 ditto "$app" "$temp/$mac/墨色.app"
@@ -63,6 +63,7 @@ for cpu in x64 arm64; do
         assert.deepEqual(extractFile(asar,entry),readFileSync("build/"+entry),entry);
       for (const entry of ["main.cjs","workspace.cjs","document.cjs","preload.cjs","export.cjs","import.cjs","conversion.cjs","drafts.cjs","history.cjs"])
         assert.deepEqual(extractFile(asar,entry),readFileSync("desktop/"+entry),entry);
+      assert.deepEqual(extractFile(asar,"search-engine.cjs"),readFileSync("build/web/search-runtime.cjs"));
     ' "$win_bundle/resources/app.asar" "$version"
     cp 开始使用.md "$win_bundle/"
     cp tests/technical.md "$win_bundle/技术示例.md"

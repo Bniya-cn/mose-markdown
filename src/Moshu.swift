@@ -347,7 +347,8 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
             if let root = workspace?.root { indexWorkspace(root, reveal: false) }
         case "workspaceSearch":
             if let number = payload["request"] as? Int, let phrase = payload["query"] as? String {
-                searchWorkspace(phrase, request: number, caseSensitive: payload["caseSensitive"] as? Bool ?? false)
+                searchWorkspace(phrase, request: number, caseSensitive: payload["caseSensitive"] as? Bool ?? false,
+                                wholeWord: payload["wholeWord"] as? Bool ?? false, regex: payload["regex"] as? Bool ?? false)
             }
         case "workspaceOpen":
             if let id = payload["id"] as? String {
@@ -362,7 +363,7 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
         }
     }
 
-    private func searchWorkspace(_ phrase: String, request: Int, caseSensitive: Bool) {
+    private func searchWorkspace(_ phrase: String, request: Int, caseSensitive: Bool, wholeWord: Bool, regex: Bool) {
         searchTask?.cancel()
         searchRequest = request
         guard let workspace else { return }
@@ -372,7 +373,7 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
         }
         let unsaved = edits
         let next = Task.detached(priority: .userInitiated) {
-            workspace.search(phrase, caseSensitive: caseSensitive, unsaved: unsaved)
+            workspace.search(phrase, caseSensitive: caseSensitive, wholeWord: wholeWord, regex: regex, unsaved: unsaved)
         }
         searchTask = next
         Task { [weak self] in
@@ -860,6 +861,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     @objc func findOpen(_ sender: Any?) { editor?.run("window.moshu.findOpen()") }
+    @objc func lineJump(_ sender: Any?) { editor?.run("window.moshu.lineJump()") }
+    @objc func documentZoom(_ sender: NSMenuItem) {
+        if let step = sender.representedObject as? Int { editor?.run("window.moshu.documentZoom(step)", ["step": step]) }
+    }
     @objc func toggleFocus(_ sender: Any?) { editor?.run("window.moshu.focus()") }
     @objc func toggleReading(_ sender: Any?) { editor?.run("window.moshu.reading()") }
     @objc func openAppearance(_ sender: Any?) { editor?.run("window.moshu.appearanceOpen()") }
@@ -950,6 +955,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         edit.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         edit.addItem(.separator())
         edit.addItem(withTitle: "查找和替换…", action: #selector(findOpen(_:)), keyEquivalent: "f").target = self
+        edit.addItem(withTitle: "跳转到行…", action: #selector(lineJump(_:)), keyEquivalent: "g").target = self
         let workspaceSearch = edit.addItem(withTitle: "搜索工作区正文…", action: #selector(workspaceContentSearch(_:)), keyEquivalent: "f")
         workspaceSearch.keyEquivalentModifierMask = [.command, .shift]
         workspaceSearch.target = self
@@ -961,6 +967,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         outline.target = self
         view.addItem(withTitle: "切换只读阅读", action: #selector(toggleReading(_:)), keyEquivalent: "").target = self
         view.addItem(withTitle: "外观与排版…", action: #selector(openAppearance(_:)), keyEquivalent: "").target = self
+        for (label, key, step) in [("放大文档", "=", 1), ("缩小文档", "-", -1), ("恢复文档大小", "0", 0)] {
+            let item = view.addItem(withTitle: label, action: #selector(documentZoom(_:)), keyEquivalent: key)
+            item.target = self
+            item.representedObject = step
+        }
         let focus = view.addItem(withTitle: "专注模式", action: #selector(toggleFocus(_:)),
                                  keyEquivalent: String(UnicodeScalar(NSF8FunctionKey)!))
         focus.keyEquivalentModifierMask = []

@@ -53,6 +53,17 @@ app.whenReady().then(async () => {
       return smaller > 0 && smaller < actual && !document.querySelector('#diagram-dialog').open;
     })()`), true, 'Electron shell opens, zooms and closes the isolated diagram image')
     console.log('PASS Electron shell renders and zooms the independent SVG diagram viewer')
+    const menu = Menu.getApplicationMenu().items.find(item => item.label === '显示').submenu.items
+    window.focus()
+    app.focus({ steal: true })
+    await until(() => BrowserWindow.getFocusedWindow()?.id === window.id, 'editor focus for document zoom')
+    const heading = await run("document.querySelector('.tiptap h1').getBoundingClientRect().height")
+    menu.find(item => item.label === '放大文档').click()
+    await until(() => run("document.querySelector('#document-zoom').value === '110'"), 'native document zoom menu changed scale')
+    assert.ok(await run("document.querySelector('.tiptap h1').getBoundingClientRect().height") > heading)
+    menu.find(item => item.label === '恢复文档大小').click()
+    await until(() => run("document.querySelector('#document-zoom').value === '100'"), 'document zoom reset')
+    console.log('PASS Electron native view menu zooms the whole document and restores actual size')
   }
   if (mode === 'theme' || mode === 'theme-reopen') {
     if (mode === 'theme') {

@@ -264,7 +264,8 @@ extension AppDelegate {
         try await check(activeWorkspace, """
             window.moshu.workspaceContentSearch();
             const field = document.querySelector('#quick-query');
-            field.value = '上线流程';
+            document.querySelector('#quick-regex').click();
+            field.value = '上线[流]程';
             field.dispatchEvent(new Event('input'));
             const timeout = performance.now() + 4000;
             while (!document.querySelector('.quick-hit') && performance.now() < timeout) {
@@ -273,7 +274,7 @@ extension AppDelegate {
             const found = document.querySelector('.quick-hit mark')?.textContent === '上线流程';
             document.querySelector('#quick-close').click();
             return found;
-            """, "native full-text search sees unsaved current-window edits")
+            """, "native workspace regex search sees unsaved current-window edits")
         activeWorkspace.openWorkspaceFile(entry.id, hit: ["line": 1, "column": 2, "match": "打开工作区"])
         let openedByWorkspace = ContinuousClock().now.advanced(by: .seconds(5))
         var nested: MoshuDocument?
@@ -403,6 +404,28 @@ extension AppDelegate {
             document.querySelector('#diagram-close').click();
             return initial > 0 && zoomed > initial && fitted && !dialog.open && window.moshu.text() === text;
             """, "native WKWebView renders an independent SVG diagram, zooms, refits and preserves Markdown",
+                        arguments: ["text": originalTechnical])
+        try await check(technicalWindow, """
+            const heading = document.querySelector('.tiptap h1');
+            const toolbar = document.querySelector('.toolbar');
+            const zoom = document.querySelector('#document-zoom');
+            const start = heading.getBoundingClientRect().height;
+            const shell = toolbar.getBoundingClientRect().height;
+            zoom.value = '150';
+            zoom.dispatchEvent(new Event('change'));
+            const larger = heading.getBoundingClientRect().height;
+            const shellSteady = toolbar.getBoundingClientRect().height === shell;
+            window.moshu.lineJump();
+            document.querySelector('#line-number').value = '5';
+            document.querySelector('#line-form button[type=submit]').click();
+            const source = document.querySelector('#markdown');
+            const line = source.value.slice(0, source.selectionStart).split('\\n').length;
+            const sourceZoomed = getComputedStyle(document.querySelector('#source')).zoom === '1.5';
+            window.moshu.documentZoom(0);
+            window.moshu.mode();
+            return larger > start * 1.45 && shellSteady && sourceZoomed && line === 5
+              && Number(zoom.value) === 100 && window.moshu.text() === text;
+            """, "native document zoom scales content and source without scaling chrome or changing Markdown",
                         arguments: ["text": originalTechnical])
         let newTechnical = originalTechnical.replacingOccurrences(of: "$E = mc^2$", with: "$E = 2mc^2$")
         try await check(technicalWindow, """

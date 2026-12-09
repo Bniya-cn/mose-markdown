@@ -1,8 +1,10 @@
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { compileSearch, expandReplacement } from '../desktop/search-engine.cjs'
 
 const matchesKey = new PluginKey('moseFindMatches')
+const maxHits = 5000
 
 export const FindMarks = Extension.create({
   name: 'moseFindMarks',
@@ -21,22 +23,24 @@ export const FindMarks = Extension.create({
   },
 })
 
-function findIn(text, needle, matchCase, offset, into) {
-  const escaped = needle.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&')
-  for (const hit of text.matchAll(new RegExp(escaped, matchCase ? 'gu' : 'giu'))) {
-    into.push({ from: offset + hit.index, to: offset + hit.index + hit[0].length })
+function findIn(text, search, offset, into) {
+  if (into.length > maxHits) return
+  for (const { from, to, groups } of search.matches(text, true)) {
+    into.push({ from: offset + from, to: offset + to, groups })
+    if (into.length > maxHits) break
   }
 }
 
-function findInDoc(doc, needle, matchCase) {
+function findInDoc(doc, search) {
   const hits = []
   doc.descendants((node, pos) => {
+    if (hits.length > maxHits) return false
     if (!node.isTextblock) return
-    if (node.type.name === 'codeBlock' && /^(mermaid|latex|math)$/i.test(node.attrs.language || '')) return false
+    if (node.type.name === 'codeBlock' && /^(mermaid|flow|flowchart|sequence|latex|math)$/i.test(node.attrs.language || '')) return false
     let text = ''
     let offset = 0
     function flush() {
-      if (text) findIn(text, needle, matchCase, pos + 1 + offset, hits)
+      if (text) findIn(text, search, pos + 1 + offset, hits)
       text = ''
     }
     node.forEach((child, childOffset) => {
@@ -55,19 +59,27 @@ export function setupFind({ editor, source, getMode, inProjection, revealSourceI
   const panel = byId('find-panel')
   const query = byId('find-query')
   const replacement = byId('find-replacement')
-  const caseControl = byId('find-case')
   const hint = byId('find-hint')
+  const controls = { caseSensitive: byId('find-case'), wholeWord: byId('find-word'), regex: byId('find-regex') }
+  const options = { caseSensitive: false, wholeWord: false, regex: false }
   let hits = []
   let selected = 0
-  let caseSensitive = false
+  let limited = false
   let scheduled
 
   function mark(scroll) {
     const isSource = getMode() === 'source'
     if (!isSource) {
-      const marked = hits.map(({ from, to }, i) => Decoration.inline(from, to, {
-        class: i === selected ? 'mose-find-hit mose-find-current' : 'mose-find-hit',
-      }))
+      const marked = hits.map(({ from, to }, i) => {
+        const name = i === selected ? 'mose-find-hit mose-find-current' : 'mose-find-hit'
+        if (from !== to) return Decoration.inline(from, to, { class: name })
+        return Decoration.widget(from, () => {
+          const marker = document.createElement('span')
+          marker.className = name + ' mose-find-position'
+          marker.setAttribute('aria-hidden', 'true')
+          return marker
+        })
+      })
       editor.view.dispatch(editor.state.tr.setMeta(matchesKey, marked).setMeta('addToHistory', false))
       if (scroll && hits.length) editor.view.dom.querySelector('.mose-find-current')?.scrollIntoView({ block: 'nearest' })
     } else if (hits[selected]) {
@@ -75,9 +87,9 @@ export function setupFind({ editor, source, getMode, inProjection, revealSourceI
       if (scroll) revealSourceIndex(from, to)
       else source.setSelectionRange(from, to)
     }
-    byId('find-result').textContent = hits.length ? (selected + 1) + ' / ' + hits.length : '0'
+    byId('find-result').textContent = hits.length ? (selected + 1) + ' / ' + hits.length + (limited ? '+' : '') : '0'
     for (const button of ['find-prev','find-next','find-replace','find-all']) {
-      byId(button).disabled = !hits.length || ((isSource ? source.readOnly : !editor.isEditable)
+      byId(button).disabled = !hits.length || (limited && button === 'find-all') || ((isSource ? source.readOnly : !editor.isEditable)
         && ['find-replace', 'find-all'].includes(button))
     }
   }
@@ -86,15 +98,20 @@ export function setupFind({ editor, source, getMode, inProjection, revealSourceI
     const term = query.value
     hits = []
     const isSource = getMode() === 'source'
-    if (term) {
-      if (isSource) findIn(source.value, term, caseSensitive, 0, hits)
-      else hits = findInDoc(editor.state.doc, term, caseSensitive)
+    const search = compileSearch(term, options)
+    if (term && !search.error) {
+      if (isSource) findIn(source.value, search, 0, hits)
+      else hits = findInDoc(editor.state.doc, search)
     }
+    limited = hits.length > maxHits
+    if (limited) hits.length = maxHits
     if (reset) selected = 0
     selected = Math.min(selected, Math.max(0, hits.length - 1))
-    hint.hidden = !source.readOnly && (isSource || (!inProjection() && editor.isEditable))
-    hint.textContent = source.readOnly ? '只读阅读已开启。可以查找，退出阅读后才可替换。'
-      : editor.isEditable ? '保留段可在源码模式中查找。' : '当前为只读预览，替换请使用源码模式。'
+    hint.textContent = search.error || (limited ? '命中太多，请缩小范围后再全部替换。'
+      : source.readOnly ? '只读阅读已开启。可以查找，退出阅读后才可替换。'
+      : !isSource && !editor.isEditable ? '当前为只读预览，替换请使用源码模式。'
+      : !isSource && inProjection() ? '保留段可在源码模式中查找。' : '')
+    hint.hidden = !hint.textContent
     mark(scroll)
   }
   function next(step) {
@@ -104,7 +121,7 @@ export function setupFind({ editor, source, getMode, inProjection, revealSourceI
   }
   function change(all) {
     rebuild()
-    if (!hits.length || (getMode() === 'source' ? source.readOnly : !editor.isEditable)) return
+    if (!hits.length || (all && limited) || (getMode() === 'source' ? source.readOnly : !editor.isEditable)) return
     const value = replacement.value
     const ranges = all ? hits : [hits[selected]]
     if (getMode() === 'source') {
@@ -113,7 +130,7 @@ export function setupFind({ editor, source, getMode, inProjection, revealSourceI
       const text = source.value
       let nextText = ''
       let cursor = start
-      for (const { from, to } of ranges) { nextText += text.slice(cursor, from) + value; cursor = to }
+      for (const { from, to, groups } of ranges) { nextText += text.slice(cursor, from) + expandReplacement(value, groups); cursor = to }
       source.focus({ preventScroll: true })
       source.setSelectionRange(start, end)
       const updated = document.execCommand(nextText ? 'insertText' : 'delete', false, nextText || null)
@@ -124,7 +141,7 @@ export function setupFind({ editor, source, getMode, inProjection, revealSourceI
       replacement.focus({ preventScroll: true })
     } else {
       const tr = editor.state.tr
-      for (const { from, to } of [...ranges].reverse()) tr.insertText(value, from, to)
+      for (const { from, to, groups } of [...ranges].reverse()) tr.insertText(expandReplacement(value, groups), from, to)
       editor.view.dispatch(tr)
     }
     rebuild(all, true)
@@ -149,10 +166,13 @@ export function setupFind({ editor, source, getMode, inProjection, revealSourceI
     if (event.key === 'Enter' && event.target === query) { event.preventDefault(); next(event.shiftKey ? -1 : 1) }
     if (event.key === 'Enter' && event.target === replacement) { event.preventDefault(); change(false) }
   })
-  caseControl.onclick = () => {
-    caseSensitive = !caseSensitive
-    caseControl.setAttribute('aria-pressed', String(caseSensitive))
-    rebuild(true, true)
+  for (const [key, control] of Object.entries(controls)) {
+    control.onclick = () => {
+      options[key] = !options[key]
+      control.setAttribute('aria-pressed', String(options[key]))
+      replacement.title = options.regex ? '$0 是整段匹配，$1、$2 是捕获分组，$$ 是美元符号。' : ''
+      rebuild(true, true)
+    }
   }
   byId('find-close').onclick = close
   byId('find-prev').onclick = () => next(-1)

@@ -188,7 +188,8 @@ async function searchInWorkspace(model, message) {
   const edited = new Map([...documents.values()].filter(doc => doc.file && doc.text !== doc.base.text)
     .map(doc => [doc.file, doc.text]))
   const cancelled = () => model.win.isDestroyed() || model.searchRequest !== request || model.workspace !== snapshot
-  const output = await searchWorkspace(snapshot, query, message.caseSensitive === true, edited, cancelled)
+  const output = await searchWorkspace(snapshot, query, message.caseSensitive === true, edited, cancelled,
+    { wholeWord: message.wholeWord === true, regex: message.regex === true })
   if (output && !cancelled()) await call(model, 'workspaceSearchResults', { request, ...output })
 }
 
@@ -555,12 +556,16 @@ app.whenReady().then(async () => {
       { type: 'separator' }, { label: '剪切', role: 'cut' }, { label: '复制', role: 'copy' },
       { label: '粘贴', role: 'paste' }, { label: '全选', role: 'selectAll' },
       { type: 'separator' }, item('查找和替换…', 'CmdOrCtrl+F', () => action('findOpen')),
+      item('跳转到行…', 'CmdOrCtrl+G', () => action('lineJump')),
     ] },
     { label: '显示', submenu: [
       item('切换源码模式', 'CmdOrCtrl+/', () => action('mode')),
       item('显示或隐藏大纲', 'CmdOrCtrl+Shift+L', () => action('outline')),
       item('切换只读阅读', undefined, () => action('reading')),
       item('外观与排版…', undefined, () => action('appearanceOpen')),
+      item('放大文档', 'CmdOrCtrl+=', () => action('documentZoom', 1)),
+      item('缩小文档', 'CmdOrCtrl+-', () => action('documentZoom', -1)),
+      item('恢复文档大小', 'CmdOrCtrl+0', () => action('documentZoom', 0)),
       item('专注模式', 'F8', () => action('focus')), { label: '全屏', role: 'togglefullscreen' },
     ] },
     { label: '表格', submenu: [

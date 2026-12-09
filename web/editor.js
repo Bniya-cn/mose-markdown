@@ -20,6 +20,7 @@ import { setupAppearance } from './appearance.js'
 const byId = (id) => document.getElementById(id)
 const workspace = byId('scroll')
 const source = byId('markdown')
+const documentZoom = byId('document-zoom')
 const outline = byId('outline')
 const tools = [...document.querySelectorAll('[data-format]')]
 const native = window.moseNative ?? window.webkit?.messageHandlers?.documentBridge
@@ -396,6 +397,23 @@ byId('read-toggle').onclick = toggleReading
 byId('read-mode').onclick = toggleReading
 byId('appearance-toggle').onclick = () => { showFormatting(false); appearance.open() }
 byId('raster-cancel').onclick = () => byId('raster-dialog').close()
+byId('line-cancel').onclick = () => byId('line-dialog').close()
+byId('line-form').onsubmit = event => {
+  event.preventDefault()
+  const input = byId('line-number')
+  const start = sourceLineStart(input.valueAsNumber)
+  if (start < 0) {
+    input.setAttribute('aria-invalid', 'true')
+    byId('line-range').textContent = '请输入 1 到 ' + input.max + ' 之间的整数。'
+    input.focus()
+    return
+  }
+  byId('line-dialog').close()
+  changeMode('source')
+  revealSourceIndex(start, start)
+}
+byId('line-number').oninput = event => event.target.removeAttribute('aria-invalid')
+documentZoom.onchange = () => applyDocumentZoom()
 document.addEventListener('pointerdown', event => {
   if (!byId('format').contains(event.target) && !byId('format-toggle').contains(event.target)) showFormatting(false)
 })
@@ -410,7 +428,7 @@ for (const button of document.querySelectorAll('[data-native]')) {
   button.onclick = () => native?.postMessage({ action: button.dataset.native })
 }
 document.addEventListener('keydown', (event) => {
-  if (event.isComposing || byId('diagram-dialog').open) return
+  if (event.isComposing || byId('diagram-dialog').open || byId('line-dialog').open) return
   if (event.key === 'F8' || (event.key === 'Escape' && document.body.hasAttribute('data-focus') && !byId('math-dialog').open)) {
     event.preventDefault()
     toggleFocus()
@@ -423,12 +441,18 @@ document.addEventListener('keydown', (event) => {
   }
   if (!(macKeys ? event.metaKey : event.ctrlKey)) return
   const key = event.key.toLowerCase()
-  if (key === 'f' && event.shiftKey) {
+  if (!native && ['+', '=', '-', '0'].includes(key)) {
+    event.preventDefault()
+    stepDocumentZoom(key === '0' ? 0 : key === '-' ? -1 : 1)
+  } else if (key === 'f' && event.shiftKey) {
     event.preventDefault()
     folders.quickOpen('content')
   } else if (key === 'f') {
     event.preventDefault()
     findTools.open()
+  } else if (key === 'g') {
+    event.preventDefault()
+    openLineJump()
   } else if (event.shiftKey && key === 'o') {
     event.preventDefault()
     folders.quickOpen()
@@ -509,14 +533,49 @@ async function exportSnapshot(interchange = false) {
   }
 }
 
+function sourceLineStart(line) {
+  if (!Number.isInteger(line) || line < 1) return -1
+  let start = 0
+  for (let i = 1; i < line; i++) {
+    start = markdown.indexOf('\n', start) + 1
+    if (!start) return -1
+  }
+  return start
+}
+
+function openLineJump() {
+  const dialog = byId('line-dialog')
+  if (document.querySelector('dialog[open]')) return
+  const input = byId('line-number')
+  const lines = markdown.split('\n').length
+  input.max = String(lines)
+  input.removeAttribute('aria-invalid')
+  input.value = String(mode === 'source' ? source.value.slice(0, source.selectionStart).split('\n').length : 1)
+  byId('line-range').textContent = '当前文档共 ' + lines + ' 行。'
+  dialog.showModal()
+  input.select()
+}
+
+function applyDocumentZoom() {
+  const progress = workspace.scrollTop / Math.max(1, workspace.scrollHeight - workspace.clientHeight)
+  workspace.style.setProperty('--mose-document-zoom', Number(documentZoom.value) / 100)
+  workspace.scrollTop = progress * Math.max(0, workspace.scrollHeight - workspace.clientHeight)
+}
+
+function stepDocumentZoom(step) {
+  if (!step) documentZoom.value = '100'
+  else documentZoom.selectedIndex = Math.min(documentZoom.length - 1, Math.max(0, documentZoom.selectedIndex + step))
+  applyDocumentZoom()
+}
+
 function revealWorkspaceMatch(line, column, match) {
-  if (!Number.isInteger(line) || line < 1 || !Number.isInteger(column) || column < 0) return false
-  const lines = markdown.split('\n')
-  if (line > lines.length) return false
-  const row = lines[line - 1]
+  if (!Number.isInteger(column) || column < 0) return false
+  const lineStart = sourceLineStart(line)
+  if (lineStart < 0) return false
+  const lineEnd = markdown.indexOf('\n', lineStart)
+  const row = markdown.slice(lineStart, lineEnd < 0 ? markdown.length : lineEnd)
   const found = typeof match === 'string' && match && row.slice(column, column + match.length) === match
-  const start = (line > 1 ? markdown.split('\n', line - 1).reduce((total, part) => total + part.length + 1, 0) : 0)
-    + (found ? column : 0)
+  const start = lineStart + (found ? column : 0)
   changeMode('source')
   revealSourceIndex(start, start + (found ? match.length : 0))
   if (!found) {
@@ -557,6 +616,8 @@ window.moshu = {
   workspaceProblem: folders.problem,
   workspaceCurrent: folders.current,
   findOpen: findTools.open,
+  lineJump: openLineJump,
+  documentZoom: stepDocumentZoom,
   exportSnapshot,
   rasterWidth() {
     const dialog = byId('raster-dialog')

@@ -22,6 +22,7 @@ dialog.showOpenDialog = async (_win, options) => {
   return { canceled: cancel, filePaths: cancel ? [] : [dest] }
 }
 dialog.showMessageBox = async (_win, options) => {
+  if (options.type === 'question') return { response: 2 }
   report = options
   return { response: 0 }
 }

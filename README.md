@@ -22,7 +22,7 @@
 
 墨色是一个独立的简体中文桌面编辑器。菜单和排版工具用到时再打开；写作、搜索、版本历史和导出都在本机完成。文档还是普通 UTF-8 Markdown，可以交给其他编辑器继续使用。
 
-**1.2 新增**：复杂图表可打开独立查看器，随手放大、拖动或铺满窗口。写作页面也能自定义排版、沿用常见 Typora 1 正文 CSS，并把样式带入 HTML、PDF 和长图。
+**1.3 新增**：状态栏可缩放整个文档。长稿和笔记目录支持整词、正则和精确跳转，在当前文档里也能用捕获分组替换。
 
 <details>
   <summary>预览独立图表查看器</summary>
@@ -34,11 +34,12 @@
 | 写正文 | 在同一页编辑标题、列表、表格和任务；随时切换源码，按需打开大纲和专注模式。 |
 | 打开已有技术文档 | 在正文显示 LaTeX、化学式、Mermaid、`flow` / `flowchart` 和 `sequence`；点击脚注可跳到定义再返回。 |
 | 阅读大图和长流程 | 点击「放大查看」进入独立画布。支持拖动平移、滚轮缩放、输入比例和调整查看区，`Esc` 回到正文。 |
+| 放大整个文档 | 点底部的百分比，选择 50%–300%。文字、表格、公式和图表一起缩放，源码模式沿用该比例。 |
 | 继续写 Typora 或 GitHub 的文档 | 渲染文内目录、上下标、五种中文提示块和高亮，保存时保留 Markdown 写法。 |
 | 沿用习惯的排版 | 内置三套主题，可调字体、字号、行距、正文宽度和段落间距。兼容一部分旧版 Typora CSS，详见 [外观与排版](开始使用.md#外观与排版)。 |
 | 把旧文档带进来 | 内置 Word 导入，也能用本机 Pandoc 批量导入 EPUB、ODT、HTML 等旧稿。每份结果各自有 Markdown 与图片文件，原件保留。 |
 | 编辑带扩展语法的旧稿 | 支持的段落继续可视编辑，混合文档里的 YAML、原始 HTML 和复杂语法保留原文。 |
-| 管理一个本地文档目录 | 搜索文件名或正文，跳转到命中行；本地链接和 Wiki 链接可以打开另一篇文档并定位到标题。 |
+| 管理一个本地文档目录 | 搜索文件名或用整词、正则搜索正文，跳转到命中行；本地链接和 Wiki 链接可以打开另一篇文档并定位到标题。 |
 | 恢复和交付成稿 | 对照本机历史、恢复异常退出前的草稿；可导出 HTML、A4 PDF、Word、PNG/JPG 长图，也可交付 EPUB、ODT 或 LaTeX。 |
 
 ## 下载与使用
@@ -72,7 +73,7 @@ npm ci --ignore-scripts
 ./tests/run-native.sh
 ./tests/run-draft-recovery.sh
 ./tests/run-desktop-delivery.sh
-node --test tests/windows-document.cjs tests/workspace.cjs tests/workspace-history.cjs tests/linked-markdown.cjs
+node --test tests/windows-document.cjs tests/workspace.cjs tests/workspace-history.cjs tests/linked-markdown.cjs tests/search-engine.cjs
 node package-windows.mjs
 node package-windows.mjs --arm64
 ./assemble-release.sh /path/to/an/existing/output-directory

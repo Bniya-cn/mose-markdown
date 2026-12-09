@@ -90,6 +90,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 #outline-empty { margin: 7px 9px; line-height: 1.7; color: var(--secondary); font-size: 12px; }
 .scroll { flex: 1; overflow: auto; min-width: 0; overscroll-behavior: contain; }
 .paper, .source { max-width: var(--mose-paper-width,806px); margin: 0 auto; min-height: 100%; padding: clamp(24px, 7vh, 74px) clamp(24px, 6vw, 68px) 60px; }
+#rich, #source { zoom: var(--mose-document-zoom, 1); }
 :root[data-mose-paper=white] #scroll { background: #fff; }
 :root[data-mose-paper=book] #scroll { background: #f8f2e7; }
 :root[data-mose-paper=custom] #scroll { background: var(--mose-imported-paper,var(--canvas)); }
@@ -134,13 +135,14 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .mose-toc p { margin: .3em 0 0; color: var(--secondary); }
 #read-toggle, #read-mode, #appearance-toggle { font-size: 12px; padding-inline: 7px; white-space: nowrap; }
 #read-mode { color: var(--attention); background: var(--attention-bg); }
-#raster-dialog { width: min(365px, calc(100% - 36px)); padding: 1.3em 1.45em; background: var(--canvas); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }
-#raster-dialog h2 { font-size: 17px; margin: 0 0 1em; }
-#raster-dialog input { display: block; box-sizing: border-box; width: 100%; margin-top: .45em; padding: .5em; color: inherit; background: var(--code); border: 1px solid var(--line); border-radius: 5px; }
-#raster-dialog p { color: var(--secondary); line-height: 1.5; }
-#raster-dialog footer { display: flex; justify-content: end; gap: .45em; margin-top: 1.2em; }
-#raster-dialog footer button { min-height: 30px; padding-inline: .8em; border: 1px solid var(--line); }
-#raster-dialog footer .primary { color: var(--canvas); background: var(--accent); }
+:is(#raster-dialog, #line-dialog) { width: min(365px, calc(100% - 36px)); padding: 1.3em 1.45em; background: var(--canvas); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }
+:is(#raster-dialog, #line-dialog) h2 { font-size: 17px; margin: 0 0 1em; }
+:is(#raster-dialog, #line-dialog) input { display: block; box-sizing: border-box; width: 100%; margin-top: .45em; padding: .5em; color: inherit; background: var(--code); border: 1px solid var(--line); border-radius: 5px; }
+:is(#raster-dialog, #line-dialog) p { color: var(--secondary); line-height: 1.5; }
+:is(#raster-dialog, #line-dialog) footer { display: flex; justify-content: end; gap: .45em; margin-top: 1.2em; }
+:is(#raster-dialog, #line-dialog) footer button { min-height: 30px; padding-inline: .8em; border: 1px solid var(--line); }
+:is(#raster-dialog, #line-dialog) footer .primary { color: var(--canvas); background: var(--accent); }
+#line-dialog::backdrop { background: #141c1855; }
 :root[data-mose-mode=dark] .tiptap .mose-alert { --alert: var(--alert-dark); }
 :root[data-mose-mode=dark] .tiptap mark { background: #634e27; }
 .tiptap a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
@@ -165,6 +167,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .status-dot[data-dirty] { background: var(--attention); }
 .status-spacer { flex: 1; }
 .status-rule { height: 11px; width: 1px; background: var(--line); }
+#document-zoom { flex: none; font: inherit; color: inherit; background: var(--bar); border: 1px solid var(--line); border-radius: 4px; padding: 1px 3px; cursor: pointer; }
 #counts, .save-status { white-space: nowrap; }
 @media (max-width: 740px) { .sidebar { width: 160px; padding: 20px 8px; } }
 @media (max-width: 600px) {
@@ -306,6 +309,7 @@ sup.source-reference { line-height: 0; margin-inline: .16em; }
 #find-hint { padding: 0 4px; margin: 0; }
 .mose-find-hit { background: var(--attention-bg); color: var(--text); border-radius: 2px; }
 .mose-find-current { outline: 1px solid var(--attention); background: var(--attention-bg); }
+.mose-find-position { border-inline-start: 2px solid var(--attention); }
 #quick-dialog {
   width: min(490px, calc(100% - 28px)); max-height: min(570px, 85vh); padding: 14px;
   border: 1px solid var(--line); border-radius: 9px; background: var(--canvas); color: var(--text);
@@ -341,9 +345,10 @@ sup.source-reference { line-height: 0; margin-inline: .16em; }
 #recovery-dialog button:hover { background: var(--accent-soft); color: var(--accent); }
 
 .quick-modes { display: flex; gap: 5px; align-items: center; padding: 0 0 8px; }
+#quick-search-options { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-inline-start: 4px; font-size: 12px; }
+#quick-search-options label { white-space: nowrap; }
 .quick-modes button, #history-dialog button { background: var(--bar); border: 0; border-radius: 5px; padding: 5px 9px; color: var(--text); }
 .quick-modes button[aria-pressed=true], #history-list button[data-selected] { color: var(--accent); background: var(--accent-soft); }
-#quick-case-option { margin-left: auto; color: var(--secondary); font-size: 12px; }
 .quick-hit { display: grid; gap: 3px; }
 .quick-hit mark { padding: 0 1px; color: var(--attention); background: var(--attention-bg); }
 #history-dialog { width: min(850px,calc(100% - 26px)); max-height: 85vh; color: var(--text); background: var(--canvas); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }

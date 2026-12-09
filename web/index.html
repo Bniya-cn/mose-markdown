@@ -81,6 +81,8 @@
       <input id="find-query" type="search" aria-label="查找文字" placeholder="查找文字" autocomplete="off">
       <span id="find-result" aria-live="polite">0</span>
       <button id="find-case" type="button" aria-label="区分大小写" aria-pressed="false">Aa</button>
+      <button id="find-word" type="button" aria-label="匹配整词" aria-pressed="false" title="匹配整词">整词</button>
+      <button id="find-regex" type="button" aria-label="使用正则表达式" aria-pressed="false" title="使用正则表达式">.*</button>
       <button id="find-prev" type="button" aria-label="上一处" title="上一处 ⇧Enter">↑</button>
       <button id="find-next" type="button" aria-label="下一处" title="下一处 Enter">↓</button>
       <button id="find-close" type="button" aria-label="关闭查找">×</button>
@@ -92,6 +94,15 @@
     </div>
     <p id="find-hint" role="status" hidden></p>
   </section>
+  <dialog id="line-dialog" aria-labelledby="line-title">
+    <form id="line-form" novalidate>
+      <h2 id="line-title">跳转到行</h2>
+      <label for="line-number">Markdown 源码行号</label>
+      <input id="line-number" type="number" min="1" step="1" inputmode="numeric" required aria-describedby="line-range">
+      <p id="line-range" role="status"></p>
+      <footer><button id="line-cancel" type="button">取消</button><button type="submit" class="primary">跳转</button></footer>
+    </form>
+  </dialog>
   <dialog id="diagram-dialog" aria-labelledby="diagram-title">
     <header class="diagram-header">
       <h2 id="diagram-title">图表查看</h2>
@@ -186,7 +197,11 @@
     <div class="quick-modes" aria-label="工作区搜索范围">
       <button id="quick-filenames" type="button" aria-pressed="true">文件名</button>
       <button id="quick-content" type="button" aria-pressed="false">正文</button>
-      <label id="quick-case-option" hidden><input id="quick-case" type="checkbox"> 区分大小写</label>
+      <div id="quick-search-options" hidden>
+        <label><input id="quick-case" type="checkbox"> 区分大小写</label>
+        <label><input id="quick-word" type="checkbox"> 整词</label>
+        <label><input id="quick-regex" type="checkbox"> 正则</label>
+      </div>
     </div>
     <input id="quick-query" type="search" maxlength="240" placeholder="输入文件名或路径…" autocomplete="off" spellcheck="false">
     <p id="quick-state" role="status"></p>
@@ -230,6 +245,12 @@
     <button id="recovery-badge" type="button" hidden></button>
     <span id="counts">0 字符</span>
     <span class="status-rule"></span>
+    <select id="document-zoom" aria-label="文档缩放" title="文档缩放">
+      <option value="50">50%</option><option value="67">67%</option><option value="80">80%</option>
+      <option value="90">90%</option><option value="100" selected>100%</option><option value="110">110%</option>
+      <option value="125">125%</option><option value="150">150%</option><option value="175">175%</option>
+      <option value="200">200%</option><option value="250">250%</option><option value="300">300%</option>
+    </select>
     <span>UTF-8</span>
   </footer>
 </body>

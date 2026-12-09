@@ -6,6 +6,10 @@ export async function snapshotForExport(element, title, interchange = false) {
     await new Promise(resolve => setTimeout(resolve, 40))
   }
   const content = element.cloneNode(true)
+  for (const node of content.querySelectorAll('.mose-find-hit')) {
+    if (node.classList.contains('mose-find-position')) node.remove()
+    else node.classList.remove('mose-find-hit', 'mose-find-current')
+  }
   for (const node of content.querySelectorAll('[data-render-pending],.diagram-error')) {
     const fence = node.closest('.rendered-fence')
     if (fence) fence.querySelector('pre')?.removeAttribute('hidden')

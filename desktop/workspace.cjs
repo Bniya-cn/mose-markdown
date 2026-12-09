@@ -1,6 +1,7 @@
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { randomUUID } = require('node:crypto')
+const { compileSearch } = require('./search-engine.cjs')
 
 const supported = /\.(md|markdown|mdown|mkd)$/i
 const ignored = new Set(['node_modules', '.git'])
@@ -76,13 +77,14 @@ async function resolveLinkedMarkdown(from, encodedPath, workspace) {
 
 module.exports = { scanWorkspace, resolveWorkspaceFile, relativeToRoot, resolveLinkedMarkdown }
 
-async function searchWorkspace(workspace, query, caseSensitive, unsaved = new Map(), canceled = () => false) {
+async function searchWorkspace(workspace, query, caseSensitive, unsaved = new Map(), canceled = () => false, options = {}) {
   const hits = []
   let skipped = 0
   let total = 0
   let limited = false
   if (!workspace || !query || query.length > 240) return { hits, skipped, limited }
-  const expression = new RegExp(query.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&'), caseSensitive ? 'u' : 'iu')
+  const search = compileSearch(query, { caseSensitive, ...options })
+  if (search.error) return { hits, skipped, limited, error: search.error }
   for (const file of workspace.files) {
     if (canceled()) return null
     if (hits.length >= 120 || total >= 64 * 1024 * 1024) { limited = true; break }
@@ -100,16 +102,8 @@ async function searchWorkspace(workspace, query, caseSensitive, unsaved = new Ma
         if (size > 4 * 1024 * 1024) { skipped++; continue }
         total += size
       }
-      const lines = text.split('\n')
-      for (let i = 0; i < lines.length; i++) {
-        const row = lines[i]
-        const match = expression.exec(row)
-        if (!match) continue
-        const end = match.index + match[0].length
-        hits.push({ id: file.id, relative: file.relative, line: i + 1, column: match.index, match: match[0],
-          before: row.slice(Math.max(0, match.index - 42), match.index), after: row.slice(end, end + 72) })
-        if (hits.length >= 120) { limited = true; break }
-      }
+      for (const row of search.rows(text, 120 - hits.length)) hits.push({ id: file.id, relative: file.relative, ...row })
+      if (hits.length >= 120) limited = true
     } catch { skipped++ }
   }
   return { hits, skipped, limited: limited || workspace.display.limited }

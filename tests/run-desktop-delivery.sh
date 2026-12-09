@@ -36,6 +36,11 @@ wait "$child" 2>/dev/null || true
 child=""
 "$exe" tests/desktop-delivery.cjs "$fixture/crash/original.md" reopen
 node --test tests/theme-css.mjs
+node --test tests/search-engine.cjs
+mkdir -p "$fixture/search/手册"
+printf '\357\273\277# 发布笔记\r\n\r\n原始版本。\r\n' > "$fixture/search/发布笔记.md"
+printf '# 嵌套笔记\n\n😀 深层命中\n' > "$fixture/search/手册/源笔记.md"
+"$exe" tests/desktop-search-history.cjs "$fixture/search/发布笔记.md"
 mkdir "$fixture/theme"
 cp tests/technical.md tests/appearance.css "$fixture/theme/"
 "$exe" tests/desktop-delivery.cjs "$fixture/theme/technical.md" theme

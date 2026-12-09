@@ -9,6 +9,7 @@ const copy = path.join(root, '历史副本.md')
 app.setPath('userData', path.join(root, 'appdata-test'))
 dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] })
 dialog.showSaveDialog = async () => ({ canceled: false, filePath: copy })
+dialog.showMessageBox = async () => ({ response: 2 })
 require('../build/electron-app/main.cjs')
 
 async function until(test, title) {
@@ -39,8 +40,8 @@ app.whenReady().then(async () => {
   assert.deepEqual(await fs.readFile(original), savedBytes)
   await run("document.querySelector('#history-close').click(); window.moseNative.postMessage({action:'workspacePick'})")
   await until(() => run("!!document.querySelector('.workspace-file[title=\"手册/源笔记.md\"]')"), 'workspace scan')
-  await run("{ window.moshu.workspaceContentSearch(); const field=document.querySelector('#quick-query');field.value='深层命中';field.dispatchEvent(new Event('input')); }")
-  await until(() => run("document.querySelector('.quick-hit mark')?.textContent==='深层命中'"), 'content search finds nested file')
+  await run("{ window.moshu.workspaceContentSearch(); document.querySelector('#quick-regex').click(); const field=document.querySelector('#quick-query');field.value='深层[命]中';field.dispatchEvent(new Event('input')); }")
+  await until(() => run("document.querySelector('.quick-hit mark')?.textContent==='深层命中'"), 'regex search finds nested file')
   await run("document.querySelector('.quick-hit').click()")
   await until(async () => {
     for (const win of BrowserWindow.getAllWindows()) {
@@ -50,6 +51,6 @@ app.whenReady().then(async () => {
     }
     return false
   }, 'native renderer opens and selects matching Chinese text')
-  console.log('PASS Electron history copy preserves BOM/CRLF, original stays intact, native workspace search opens the exact match')
+  console.log('PASS Electron history copy preserves BOM/CRLF, original stays intact, native workspace regex selects the exact match')
   app.exit(0)
 }).catch(error => { console.error(error); app.exit(1) })
