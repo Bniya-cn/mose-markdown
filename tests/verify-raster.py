@@ -19,9 +19,10 @@ if mode == 'fixture':
         subprocess.run(['magick', '-size', '88x36', 'xc:' + color, str(root / f'raster-{label}.png')], check=True)
 else:
     assert mode == 'check'
+    expected_width, *paths = paths
     for image in paths:
         width, height = map(int, subprocess.check_output(['magick', 'identify', '-format', '%w %h', image]).split())
-        assert width == 820 and 2160 < height <= 16000, (image, width, height)
+        assert width == int(expected_width) and 2160 < height <= 16000, (image, width, height)
         rgb = subprocess.check_output(['magick', image, '-depth', '8', 'rgb:-'])
         assert len(rgb) == width * height * 3
         bands = []

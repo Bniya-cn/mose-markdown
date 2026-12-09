@@ -42,6 +42,18 @@ app.whenReady().then(async () => {
     assert.equal(await run("document.querySelectorAll('.tiptap .mose-alert').length"), 5)
     assert.equal(await run("document.querySelector('.tiptap mark')?.textContent"), '这一段')
   }
+  if (mode === 'navigation') {
+    await until(() => run("document.querySelectorAll('.mose-toc a').length === 8"), 'both inline TOCs are populated')
+    const reading = Menu.getApplicationMenu().items.find(item => item.label === '显示')
+      .submenu.items.find(item => item.label === '切换只读阅读')
+    window.focus()
+    app.focus({ steal: true })
+    await until(() => BrowserWindow.getFocusedWindow()?.id === window.id, 'editor focus for reading mode')
+    reading.click()
+    await until(() => run("!document.querySelector('.tiptap').isContentEditable"), 'the native menu locks rich editing')
+    reading.click()
+    await until(() => run("document.querySelector('.tiptap').isContentEditable"), 'editing returns after leaving read mode')
+  }
   if (mode === 'reopen') {
     assert.equal(await run('window.moshu.text()'), before)
     await until(() => run("!document.querySelector('#recovery-badge').hidden"), 'recovery badge')
@@ -83,28 +95,33 @@ app.whenReady().then(async () => {
     .submenu.items.find(item => item.label === '导出').submenu
   if (mode === 'raster') {
     let exportError
+    const requestedWidth = Number(process.argv[4] || 960)
     dialog.showMessageBox = async (_parent, options) => {
       exportError = options.detail
       return { response: 0 }
     }
     const pngItem = exportMenu.items.find(item => item.label === 'PNG 图片…')
     const jpgItem = exportMenu.items.find(item => item.label === 'JPG 图片…')
+    const pickWidth = async (item, width) => {
+      window.focus()
+      app.focus({ steal: true })
+      await until(() => BrowserWindow.getFocusedWindow()?.id === window.id, 'editor focus for the raster command')
+      item.click()
+      await until(() => run("document.querySelector('#raster-dialog').open"), 'image width dialog')
+      await run(`document.querySelector('#raster-width').value = ${width}; document.querySelector('#raster-dialog button[value=continue]').click()`)
+    }
     assert.ok(pngItem && jpgItem, 'native export menu exposes PNG and JPG')
-    pngItem.click()
+    await pickWidth(pngItem, requestedWidth)
     const png = await until(() => fs.readFile(path.join(root, '结果.png')).catch(() => null), 'PNG export file')
     assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
     await until(() => BrowserWindow.getAllWindows().length === 1, 'PNG export renderer closed')
-    window.focus()
-    await until(() => BrowserWindow.getFocusedWindow()?.id === window.id, 'editor focus after exporting PNG')
-    jpgItem.click()
+    await pickWidth(jpgItem, requestedWidth)
     const jpg = await until(() => fs.readFile(path.join(root, '结果.jpg')).catch(() => null), 'JPG export file')
     assert.equal(jpg.subarray(0, 2).toString('hex'), 'ffd8')
     await until(() => BrowserWindow.getAllWindows().length === 1, 'JPG export renderer closed')
     await run("{ const field=document.querySelector('#markdown'); field.value="
-      + JSON.stringify(after.repeat(4)) + "; field.dispatchEvent(new Event('input',{bubbles:true})); }")
-    window.focus()
-    await until(() => BrowserWindow.getFocusedWindow()?.id === window.id, 'editor focus after exporting JPG')
-    pngItem.click()
+      + JSON.stringify(after.repeat(8)) + "; field.dispatchEvent(new Event('input',{bubbles:true})); }")
+    await pickWidth(pngItem, requestedWidth)
     assert.match(await until(() => exportError, 'oversized export error'), /超过.*像素.*PDF/)
     assert.deepEqual(await fs.readFile(path.join(root, '结果.png')), png, 'the rejected export does not overwrite an existing image')
     assert.equal(await fs.readFile(original, 'utf8'), before)
@@ -130,6 +147,16 @@ app.whenReady().then(async () => {
     assert.match(html, /<mark>这一段<\/mark>/)
     assert.equal(await fs.readFile(original, 'utf8'), before)
     console.log('PASS Electron exports the five callouts and highlight even while editing in source mode')
+    app.exit(0)
+    return
+  }
+  if (mode === 'navigation') {
+    assert.equal((html.match(/<nav class="mose-toc"/g) || []).length, 2)
+    assert.match(html, /id="核对-2"/)
+    assert.match(html, /<sub>2<\/sub>/)
+    assert.match(html, /<sup>2<\/sup>/)
+    assert.equal(await fs.readFile(original, 'utf8'), before)
+    console.log('PASS Electron native read-mode menu and export of linked TOC and typographic scripts')
     app.exit(0)
     return
   }

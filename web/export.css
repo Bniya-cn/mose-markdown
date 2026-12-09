@@ -18,6 +18,10 @@ blockquote { border-inline-start: 3px solid #719284; margin: .9em 0; padding-inl
 .mose-alert-body > :first-child { margin-top: 0; }
 .mose-alert-body > :last-child { margin-bottom: 0; }
 mark { color: inherit; background: #f6e5a6; border-radius: .15em; padding-inline: .08em; box-decoration-break: clone; }
+.mose-toc { border-inline-start: 2px solid #dce4dc; padding: .4em .9em; margin: 1em 0; }
+.mose-toc ul { margin: .35em 0 0; padding: 0; list-style: none; }
+.mose-toc li { margin: .18em 0; padding-inline-start: calc(var(--toc-indent, 0) * 1em); }
+.mose-toc p { margin: .3em 0 0; color: #4a5852; }
 pre,code { font: .88em/1.55 ui-monospace,Menlo,Consolas,monospace; background: #f4f5f0; }
 pre { padding: .82em; border-radius: 5px; overflow-wrap: anywhere; white-space: pre-wrap; break-inside: avoid; }
 pre code { font-size: 1em; }

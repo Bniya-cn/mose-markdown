@@ -8,7 +8,7 @@
 <p align="center">一页写作 · 原样保存 .md · 图表和公式离线渲染</p>
 
 <p align="center">
-  <a href="https://github.com/Bniya-cn/mose-markdown/releases/latest">下载桌面版</a> ·
+  <a href="https://github.com/Bniya-cn/mose-markdown/releases/latest"><strong>下载墨色 1.0</strong></a> ·
   <a href="开始使用.md">开始使用</a> ·
   <a href="#从源码构建">从源码构建</a> ·
   <a href="CHANGELOG.md">更新记录</a>
@@ -22,11 +22,13 @@
 
 墨色是一个独立的简体中文桌面编辑器。菜单和排版工具用到时再打开；写作、搜索、版本历史和导出都在本机完成。文档还是普通 UTF-8 Markdown，可以交给其他编辑器继续使用。
 
+**1.0 新增**：会随标题更新的文内目录、Typora 上下标、保护源码与正文的只读阅读，以及自定宽度的离线长图。可从[迁移样稿](tests/navigation.md)试写。
+
 | 你可以做什么 | 墨色怎么处理 |
 | --- | --- |
 | 写正文 | 在同一页编辑标题、列表、表格和任务；随时切换源码，按需打开大纲和专注模式。 |
 | 打开已有技术文档 | 在正文显示 LaTeX、化学式、Mermaid、`flow` / `flowchart` 和 `sequence`；点击脚注可跳到定义再返回。 |
-| 继续写 Typora 或 GitHub 的文档 | 识别五种 GitHub 提示块和 Typora 的 `==高亮==`；提示块在界面上显示中文标签，保存时保留 Markdown 写法。 |
+| 继续写 Typora 或 GitHub 的文档 | 渲染文内目录、上下标、五种中文提示块和高亮，保存时保留 Markdown 写法。 |
 | 从 Word 换到 Markdown | 离线导入 `.docx`，生成可编辑的 Markdown 和独立的图片目录，保留原 Word。 |
 | 编辑带扩展语法的旧稿 | 支持的段落继续可视编辑，混合文档里的 YAML、原始 HTML 和复杂语法保留原文。 |
 | 管理一个本地文档目录 | 搜索文件名或正文，跳转到命中行；本地链接和 Wiki 链接可以打开另一篇文档并定位到标题。 |
@@ -34,11 +36,11 @@
 
 ## 下载与使用
 
-前往 [GitHub Releases](https://github.com/Bniya-cn/mose-markdown/releases/latest) 选择平台。解压后可以打开包里的 `技术示例.md`、`兼容写法示例.md`、`旧图表示例.md` 或 `链接示例/阅读入口.md`。
+前往 [GitHub Releases](https://github.com/Bniya-cn/mose-markdown/releases/latest) 选择平台。解压后可以打开包里的 `目录与上下标示例.md`、`技术示例.md`、`兼容写法示例.md`、`旧图表示例.md` 或 `链接示例/阅读入口.md`。
 
 在「文件 → 导入 Word…」可以把已有 `.docx` 转成 Markdown；在「文件 → 导出」选择 **Word（.docx）** 可以把成稿交给使用 Word 的同事。两种操作都在本机完成。
 
-想直接分享排好的成稿，在「文件 → 导出」选择 **PNG 图片** 或 **JPG 图片**。长图会带上文中的表格、公式、流程图和可读取的本地图片，也会包含尚未保存的修改。
+想直接分享排好的成稿，在「文件 → 导出」选择 **PNG 图片** 或 **JPG 图片**，宽度可以选 480–1600 像素。长图会带上文中的表格、公式、流程图和可读取的本地图片，也会包含尚未保存的修改。
 
 | 平台 | 下载哪份 | 启动方式 |
 | --- | --- | --- |
@@ -60,6 +62,7 @@ npm ci --ignore-scripts
 ./build-app.sh
 ./tests/run-native.sh
 ./tests/run-draft-recovery.sh
+./tests/run-desktop-delivery.sh
 node --test tests/windows-document.cjs tests/workspace.cjs tests/workspace-history.cjs tests/linked-markdown.cjs
 node package-windows.mjs
 node package-windows.mjs --arm64

@@ -52,10 +52,10 @@ async function createExportHTML(snapshot, source) {
   const pieces = { TITLE: snapshot.title, CSS: css, BODY: content }
   return template.replace(/%%MOSE_(TITLE|CSS|BODY)%%/g, (_, key) => pieces[key])
 }
-async function captureExportImage(contents, format) {
+async function captureExportImage(contents, format, expectedWidth) {
   const prepare = await fs.readFile(path.join(resources, 'export-image-layout.js'), 'utf8')
   const { width, height } = await contents.executeJavaScript('(' + prepare + ')()')
-  if (width !== 820 || !Number.isInteger(height) || height > 16000 || height < 1) {
+  if (width !== expectedWidth || !Number.isInteger(height) || height > 16000 || height < 1) {
     throw new Error(height > 16000 ? '长图超过 16000 像素。请分段导出，或改用 PDF。' : '无法确定导出图片的尺寸。')
   }
   const bitmap = Buffer.alloc(width * height * 4)

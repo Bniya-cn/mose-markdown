@@ -143,6 +143,14 @@ final class MoshuDocument: NSDocument {
 
     private func saveCurrent(to url: URL, type: String, operation: NSDocument.SaveOperationType,
                              completion: @escaping (Error?) -> Void) {
+        if operation == .saveOperation,
+           fileURL?.resolvingSymlinksInPath().standardizedFileURL.path == url.resolvingSymlinksInPath().standardizedFileURL.path,
+           (try? Data(contentsOf: url)) != originalBytes {
+            completion(NSError(domain: "MoseDocumentSave", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: "文件在磁盘上已更改或移走。请使用「另存为」保留墨色中的编辑。"
+            ]))
+            return
+        }
         let snapshot = markdown
         let bytes = try? data(ofType: type)
         let previous = operation == .saveToOperation ? nil : HistoryStore.readBeforeSave(url)
@@ -418,6 +426,22 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
 
     func exportDocument(_ format: UTType) {
         guard ready, let window else { return }
+        Task {
+            do {
+                var width = 820
+                if format == .png || format == .jpeg {
+                    let result: Any = try await withCheckedThrowingContinuation { continuation in
+                        run("return await window.moshu.rasterWidth()") { continuation.resume(with: $0) }
+                    }
+                    guard let selected = result as? Int, (480...1600).contains(selected) else { return }
+                    width = selected
+                }
+                try await chooseExportTarget(format, width: width, window: window)
+            } catch { window.presentError(error) }
+        }
+    }
+
+    private func chooseExportTarget(_ format: UTType, width: Int, window: NSWindow) async throws {
         let save = NSSavePanel()
         let labels: [UTType: String] = [.wordDocument: "Word（.docx）", .pdf: "PDF", .png: "PNG 图片", .jpeg: "JPG 图片"]
         let label = labels[format] ?? "HTML"
@@ -426,16 +450,11 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
         save.nameFieldLabel = "文件名："
         save.allowedContentTypes = [format]
         save.nameFieldStringValue = document?.fileURL?.deletingPathExtension().lastPathComponent ?? document?.displayName ?? "未命名"
-        save.beginSheetModal(for: window) { [weak self] result in
-            guard result == .OK, let target = save.url, let self else { return }
-            Task {
-                do { try await self.writeExport(format, to: target) }
-                catch { self.window?.presentError(error) }
-            }
-        }
+        let result = await save.beginSheetModal(for: window)
+        if result == .OK, let target = save.url { try await writeExport(format, to: target, rasterWidth: width) }
     }
 
-    func writeExport(_ format: UTType, to target: URL) async throws {
+    func writeExport(_ format: UTType, to target: URL, rasterWidth: Int = 820) async throws {
         let source = (document as? MoshuDocument)?.assetSource
         let snapshot: Any = try await withCheckedThrowingContinuation { continuation in
             run("return await window.moshu.exportSnapshot()") { result in
@@ -465,7 +484,7 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
         }
         let html = try DocumentExport.html(snapshot: snapshot, source: source)
         if format == .pdf { try await PDFExport().write(html, to: target) }
-        else if format == .png || format == .jpeg { try await PDFExport().writeImage(html, format: format, to: target) }
+        else if format == .png || format == .jpeg { try await PDFExport().writeImage(html, format: format, width: rasterWidth, to: target) }
         else { try Data(html.utf8).write(to: target, options: .atomic) }
     }
 
@@ -655,6 +674,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func importWord(_ sender: Any?) { activeOrNewEditor()?.chooseWord() }
     @objc func findOpen(_ sender: Any?) { editor?.run("window.moshu.findOpen()") }
     @objc func toggleFocus(_ sender: Any?) { editor?.run("window.moshu.focus()") }
+    @objc func toggleReading(_ sender: Any?) { editor?.run("window.moshu.reading()") }
     @objc func toggleSource(_ sender: Any?) { editor?.run("window.moshu.mode()") }
     @objc func toggleOutline(_ sender: Any?) { editor?.run("window.moshu.outline()") }
     @objc func undo(_ sender: Any?) { editor?.run("window.moshu.history(false)") }
@@ -741,6 +761,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let outline = view.addItem(withTitle: "显示或隐藏大纲", action: #selector(toggleOutline(_:)), keyEquivalent: "l")
         outline.keyEquivalentModifierMask = [.command, .shift]
         outline.target = self
+        view.addItem(withTitle: "切换只读阅读", action: #selector(toggleReading(_:)), keyEquivalent: "").target = self
         let focus = view.addItem(withTitle: "专注模式", action: #selector(toggleFocus(_:)),
                                  keyEquivalent: String(UnicodeScalar(NSF8FunctionKey)!))
         focus.keyEquivalentModifierMask = []

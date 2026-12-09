@@ -57,3 +57,13 @@ if len(sys.argv) > 3:
         assert all(label in text for label in ("说明", "提示", "重要", "警告", "谨慎", "已校对再切回正文"))
         assert "[!NOTE]" not in text and "==代码示例==" in text
     print("PASS Word export preserves editable callouts and yellow highlighting")
+
+if len(sys.argv) > 4:
+    with ZipFile(sys.argv[4]) as archive:
+        root = ET.fromstring(archive.read("word/document.xml"))
+        targets = {node.get(f"{{{W}}}name") for node in root.findall(".//w:bookmarkStart", ns)}
+        links = [node.get(f"{{{W}}}anchor") for node in root.findall(".//w:hyperlink[@w:anchor]", ns)]
+        assert len(targets) == 4 and len(links) == 8 and set(links) == targets
+        assert root.find(".//w:rPr/w:vertAlign[@w:val='subscript']", ns) is not None
+        assert root.find(".//w:rPr/w:vertAlign[@w:val='superscript']", ns) is not None
+    print("PASS Word TOCs link to all four heading bookmarks and preserve both script formats")

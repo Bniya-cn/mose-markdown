@@ -1,4 +1,4 @@
-import { findHeading, richHeadings } from './document-links.js'
+import { findHeading, renderDocumentTOCs, richHeadings } from './document-links.js'
 
 export async function snapshotForExport(element, title) {
   const deadline = performance.now() + 4500
@@ -28,6 +28,7 @@ export async function snapshotForExport(element, title) {
   }
   const headings = richHeadings(content)
   for (const { node, id } of headings) node.id = id
+  renderDocumentTOCs(content, headings)
   for (const anchor of content.querySelectorAll('a[href]')) {
     const raw = anchor.getAttribute('href').trim()
     if (/^[a-z][a-z\d+.-]*:/i.test(raw) && !/^(?:https?:|mailto:)/i.test(raw)) anchor.removeAttribute('href')

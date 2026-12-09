@@ -89,6 +89,9 @@ function exportLabel(format) {
 
 async function exportDocument(model, format) {
   if (!model?.ready) return
+  const raster = format === 'png' || format === 'jpg'
+  const width = raster ? await call(model, 'rasterWidth') : 820
+  if (raster && (!Number.isInteger(width) || width < 480 || width > 1600)) return
   const label = exportLabel(format)
   const output = await dialog.showSaveDialog(model.win, {
     title: '导出 ' + label, buttonLabel: '导出', nameFieldLabel: '文件名：',
@@ -121,14 +124,14 @@ async function exportDocument(model, format) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'mose-print-'))
   const pagePath = path.join(temp, 'print.html')
   const render = new BrowserWindow({
-    show: false, width: 820, height: 1080, useContentSize: format === 'png' || format === 'jpg',
+    show: false, width, height: 1080, useContentSize: raster,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
   })
   try {
     await fs.writeFile(pagePath, html)
     await render.loadFile(pagePath)
-    if (format === 'png' || format === 'jpg') {
-      await saveFile(target, await captureExportImage(render.webContents, format))
+    if (raster) {
+      await saveFile(target, await captureExportImage(render.webContents, format, width))
       return
     }
     await render.webContents.executeJavaScript('Promise.all([document.fonts.ready, ...Array.from(document.images, img => img.decode().catch(() => {}))]).then(() => true)')
@@ -443,6 +446,7 @@ app.whenReady().then(async () => {
     { label: '显示', submenu: [
       item('切换源码模式', 'CmdOrCtrl+/', () => action('mode')),
       item('显示或隐藏大纲', 'CmdOrCtrl+Shift+L', () => action('outline')),
+      item('切换只读阅读', undefined, () => action('reading')),
       item('专注模式', 'F8', () => action('focus')), { label: '全屏', role: 'togglefullscreen' },
     ] },
     { label: '表格', submenu: [

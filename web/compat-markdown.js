@@ -66,3 +66,43 @@ export const Highlight = Mark.create({
   parseMarkdown: (token, helpers) => helpers.applyMark('moseHighlight', helpers.parseInline(token.tokens)),
   renderMarkdown: (node, helpers) => '==' + helpers.renderChildren(node) + '==',
 })
+
+function scriptMark(name, tag, delimiter, start, pattern) {
+  return Mark.create({
+    name,
+    inclusive: false,
+    parseHTML() { return [{ tag }] },
+    renderHTML() { return [tag, 0] },
+    markdownTokenizer: {
+      name,
+      level: 'inline',
+      start: src => {
+        const match = start.exec(src)
+        return match ? match.index + match[0].length - 1 : -1
+      },
+      tokenize(src) {
+        const match = pattern.exec(src)
+        if (match) return { type: name, raw: match[0], text: match[1].replaceAll('\\ ', ' ') }
+      },
+    },
+    parseMarkdown: (token, helpers) => token.raw.includes('\\ ')
+      ? { type: 'moseScriptLiteral', attrs: { raw: token.raw, text: token.text, tag } }
+      : helpers.applyMark(name, [{ type: 'text', text: token.text }]),
+    renderMarkdown: (node, helpers) => delimiter + helpers.renderChildren(node) + delimiter,
+  })
+}
+
+export const Subscript = scriptMark('moseSubscript', 'sub', '~', /(?:^|[^~])~(?=[^~\s])/,
+  /^~((?:\\ |[^~\s\\])+?)~(?!~)/)
+export const Superscript = scriptMark('moseSuperscript', 'sup', '^', /\^(?=[^\s^])/,
+  /^\^((?:\\ |[^\s^\\])+?)\^(?!\^)/)
+
+export const ScriptLiteral = Node.create({
+  name: 'moseScriptLiteral',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  addAttributes() { return { raw: { default: '' }, text: { default: '' }, tag: { default: 'sub' } } },
+  renderHTML({ node }) { return [node.attrs.tag === 'sup' ? 'sup' : 'sub', {}, node.attrs.text] },
+  renderMarkdown: node => node.attrs.raw,
+})

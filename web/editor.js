@@ -5,7 +5,7 @@ import { TableKit } from '@tiptap/extension-table'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Image } from '@tiptap/extension-image'
 import { BlockMath, InlineMath, RenderedCode, insertMath } from './rich-blocks.js'
-import { AlertBlock, Highlight } from './compat-markdown.js'
+import { AlertBlock, Highlight, ScriptLiteral, Subscript, Superscript } from './compat-markdown.js'
 import { InlineReference, MixedSource, RetainedBlock, markdownLexer, projectMixed, syncFootnotes, writeMixed } from './mixed-markdown.js'
 import { setupFolderPanel } from './folder-panel.js'
 import { FindMarks, setupFind } from './find-panel.js'
@@ -14,7 +14,7 @@ import { packWord } from './export-word.js'
 import { convertWord } from './import-word.js'
 import { setupRecovery } from './recovery.js'
 import { setupHistory } from './history-panel.js'
-import { findHeading, richHeadings, sourceHeadings } from './document-links.js'
+import { DocumentTOC, findHeading, renderDocumentTOCs, richHeadings, sourceHeadings } from './document-links.js'
 
 const byId = (id) => document.getElementById(id)
 const workspace = byId('scroll')
@@ -27,6 +27,7 @@ let markdown = ''
 let savedText = ''
 let mode = 'rich'
 let guarded = false
+let reading = false
 let renderedText = null
 let preparedText = null
 let projection = null
@@ -71,7 +72,7 @@ function editorExtensions() {
   return [
     StarterKit.configure({ link: { openOnClick: false, autolink: false }, underline: false, codeBlock: false }),
     InlineMath, BlockMath, RenderedCode, InlineReference, RetainedBlock, FindMarks,
-    AlertBlock, Highlight,
+    AlertBlock, Highlight, Subscript, Superscript, ScriptLiteral, DocumentTOC,
     MixedSource.configure({ onBlocked() {
       if (!projection) return
       const notice = byId('preserve')
@@ -98,7 +99,7 @@ const editor = new Editor({
       paste(view, event) {
         if (!editor.isEditable || editor.isActive('codeBlock') || event.shiftKey) return false
         const text = event.clipboardData?.getData('text/plain')
-        if (!text || !/[\n*_#`~>\[=]/.test(text) || event.clipboardData.types.includes('text/html')) return false
+        if (!text || !/[\n*_#`~>\[=^]/.test(text) || event.clipboardData.types.includes('text/html')) return false
         const parsed = editor.markdown.parse(text)
         if (!parsed?.content?.length || parsed.content.some(block => block.type === 'moseRetained')
             || normalized(text) !== normalized(editor.markdown.serialize(parsed))) return false
@@ -108,7 +109,7 @@ const editor = new Editor({
     },
   },
   onUpdate() {
-    if (mode !== 'rich' || guarded) return
+    if (mode !== 'rich' || guarded || reading) return
     syncFootnotes(editor.view.dom)
     const result = projection ? writeMixed(editor, projection) : editor.getMarkdown()
     if (result !== renderedText) {
@@ -167,7 +168,7 @@ function prepareRich(text) {
   syncFootnotes(editor.view.dom)
   renderedText = projection ? writeMixed(editor, projection) : editor.getMarkdown()
   guarded = projection ? renderedText !== text : (differs || retainsBlocks)
-  editor.setEditable(!guarded, false)
+  editor.setEditable(!guarded && !reading, false)
   preparedText = text
 }
 
@@ -193,9 +194,9 @@ function status() {
 }
 
 function formatState(instance = editor) {
-  byId('insert-math').disabled = mode !== 'rich' || guarded
+  byId('insert-math').disabled = mode !== 'rich' || guarded || reading
   for (const button of tools) {
-    button.disabled = mode !== 'rich' || guarded
+    button.disabled = mode !== 'rich' || guarded || reading
     if (button.hasAttribute('aria-pressed')) {
       const name = button.dataset.format
       button.setAttribute('aria-pressed', String(name === 'heading'
@@ -205,7 +206,7 @@ function formatState(instance = editor) {
 }
 
 function apply(command) {
-  if (mode !== 'rich' || guarded) return
+  if (mode !== 'rich' || guarded || reading) return
   const chain = editor.chain().focus()
   switch (command) {
     case 'heading': chain.toggleHeading({ level: 2 }).run(); break
@@ -313,6 +314,7 @@ function refreshOutline() {
 }
 
 function renderOutline(headings) {
+  if (mode === 'rich') renderDocumentTOCs(editor.view.dom, headings)
   const shallow = Math.min(...headings.map(({ level }) => level))
   outline.replaceChildren(...headings.map((heading, index) => {
     const { level, text } = heading
@@ -358,6 +360,20 @@ function toggleFocus() {
   else if (!guarded) editor.view.focus()
 }
 
+function toggleReading() {
+  reading = !reading
+  source.readOnly = reading
+  editor.setEditable(!reading && !guarded, false)
+  byId('read-mode').hidden = !reading
+  formatState()
+  findTools.modeChanged()
+  showFormatting(false)
+  if (reading) byId('read-mode').focus({ preventScroll: true })
+  else if (mode === 'source') source.focus({ preventScroll: true })
+  else if (!guarded) editor.view.focus()
+  return reading
+}
+
 editor.view.dom.addEventListener('mose:retained-source', event => {
   if (!projection) { changeMode('source'); return }
   const range = { position: event.detail }
@@ -374,12 +390,15 @@ byId('format-toggle').onmousedown = event => event.preventDefault()
 byId('insert-math').onmousedown = event => event.preventDefault()
 byId('insert-math').onclick = () => { showFormatting(false); insertMath(editor) }
 byId('focus-toggle').onclick = toggleFocus
+byId('read-toggle').onclick = toggleReading
+byId('read-mode').onclick = toggleReading
+byId('raster-cancel').onclick = () => byId('raster-dialog').close()
 document.addEventListener('pointerdown', event => {
   if (!byId('format').contains(event.target) && !byId('format-toggle').contains(event.target)) showFormatting(false)
 })
 byId('rich-mode').onclick = () => changeMode('rich')
 byId('source-mode').onclick = () => changeMode('source')
-source.addEventListener('input', () => updateText(source.value))
+source.addEventListener('input', () => { if (!reading) updateText(source.value) })
 for (const button of tools) {
   button.addEventListener('mousedown', (event) => event.preventDefault())
   button.addEventListener('click', () => apply(button.dataset.format))
@@ -437,7 +456,7 @@ document.addEventListener('click', (event) => {
     target.scrollIntoView({ block: 'center' })
     return
   }
-  if (!event.isTrusted || (!(macKeys ? event.metaKey : event.ctrlKey) && event.detail !== 0)) return
+  if (!event.isTrusted || (!(macKeys ? event.metaKey : event.ctrlKey) && event.detail !== 0 && !anchor.closest('.mose-toc'))) return
   const destination = href.trim()
   if (destination.startsWith('#')) {
     revealHeading(destination.slice(1))
@@ -532,6 +551,18 @@ window.moshu = {
   workspaceCurrent: folders.current,
   findOpen: findTools.open,
   exportSnapshot,
+  rasterWidth() {
+    const dialog = byId('raster-dialog')
+    if (dialog.open) return Promise.resolve(null)
+    const field = byId('raster-width')
+    field.value = '820'
+    dialog.returnValue = ''
+    return new Promise(resolve => {
+      dialog.addEventListener('close', () => resolve(dialog.returnValue === 'continue' ? field.valueAsNumber : null), { once: true })
+      dialog.showModal()
+      field.select()
+    })
+  },
   exportWord: packWord,
   importWord: convertWord,
   recoveryLoad: recovery.load,
@@ -540,8 +571,10 @@ window.moshu = {
   historyPreview: history.preview,
   historyProblem: history.problem,
   focus: toggleFocus,
+  reading: toggleReading,
   format: apply,
   history(redo) {
+    if (reading) return
     if (mode === 'source') {
       if (document.activeElement !== source) source.focus()
       document.execCommand(redo ? 'redo' : 'undo')

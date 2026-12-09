@@ -32,8 +32,10 @@
       <button data-format="table" title="插入表格" aria-label="插入表格"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="13" rx="1"/><path d="M4 10h16m-16 4h16m-8-8.5v13"/></svg></button>
           <button id="insert-math" aria-label="插入公式" title="插入公式">∑</button>
       <button id="focus-toggle" title="退出专注模式：F8 或 Esc">专注</button>
+      <button id="read-toggle" type="button" title="锁住当前文档以免误改">阅读</button>
     </div>
     <div class="tool-group modes" aria-label="编辑模式">
+      <button id="read-mode" type="button" title="退出只读阅读，继续编辑" hidden>退出只读</button>
       <button id="rich-mode" aria-pressed="true">返回可视</button>
       <button id="source-mode" aria-pressed="false" title="源码 ⌘/">源码</button>
     </div>
@@ -89,6 +91,18 @@
     </div>
     <p id="find-hint" role="status" hidden></p>
   </section>
+  <dialog id="raster-dialog" aria-labelledby="raster-title">
+    <form method="dialog">
+      <h2 id="raster-title">长图宽度</h2>
+      <label for="raster-width">图片宽度（像素）</label>
+      <input id="raster-width" type="number" min="480" max="1600" step="1" value="820" required autofocus>
+      <p>可选 480–1600 像素，正文会按所选宽度重新排版。特别长的文档可改用 PDF。</p>
+      <footer>
+        <button type="button" value="cancel" id="raster-cancel">取消</button>
+        <button type="submit" value="continue" class="primary">继续</button>
+      </footer>
+    </form>
+  </dialog>
   <dialog id="quick-dialog" aria-labelledby="quick-title">
     <div class="quick-header">
       <label id="quick-title" for="quick-query">快速打开工作区文件</label>

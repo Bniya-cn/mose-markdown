@@ -6,7 +6,7 @@ import { tokenizeAlert } from './compat-markdown.js'
 const retainedType = 'moseRetained'
 const labels = { frontmatter: 'YAML 文档头', footnote: '脚注定义', definition: '链接引用定义', html: 'HTML 原文', table: '特殊表格', unknown: '原始 Markdown' }
 const blockTypes = ['paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'taskList', 'codeBlock',
-  'table', 'horizontalRule', 'image', 'moseMathBlock', 'moseAlert', retainedType]
+  'table', 'horizontalRule', 'image', 'moseMathBlock', 'moseAlert', 'moseToc', retainedType]
 const footnoteDefinition = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*([^\n]*(?:(?:\n[ \t]*(?=\n))*\n(?: {4}|\t)[^\n]*)*)/
 const inlineNote = /\[\^([^\]\s]+)\]/
 const wikiLink = /!?\[\[([^\[\]\n|]+)(?:\|([^\]\n]+))?\]\]/
@@ -14,7 +14,8 @@ const frontmatter = /^---[ \t]*\n(?:[ \t]*(?:#[^\n]*)?\n)*[ \t]*[\w\p{L}"'_-][^:
 const referenceContext = new WeakMap()
 
 function appendInline(parent, tokens) {
-  const tags = { strong: 'strong', em: 'em', del: 'del', codespan: 'code', br: 'br' }
+  const tags = { strong: 'strong', em: 'em', del: 'del', codespan: 'code', br: 'br',
+    moseSubscript: 'sub', moseSuperscript: 'sup', moseHighlight: 'mark' }
   for (const token of tokens) {
     const tag = tags[token.type]
     if (typeof tag === 'string') {

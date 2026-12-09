@@ -77,7 +77,8 @@ export function setupFind({ editor, source, getMode, inProjection, revealSourceI
     }
     byId('find-result').textContent = hits.length ? (selected + 1) + ' / ' + hits.length : '0'
     for (const button of ['find-prev','find-next','find-replace','find-all']) {
-      byId(button).disabled = !hits.length || (!isSource && !editor.isEditable && ['find-replace', 'find-all'].includes(button))
+      byId(button).disabled = !hits.length || ((isSource ? source.readOnly : !editor.isEditable)
+        && ['find-replace', 'find-all'].includes(button))
     }
   }
   function rebuild(reset = false, scroll = false) {
@@ -91,8 +92,9 @@ export function setupFind({ editor, source, getMode, inProjection, revealSourceI
     }
     if (reset) selected = 0
     selected = Math.min(selected, Math.max(0, hits.length - 1))
-    hint.hidden = isSource || (!inProjection() && editor.isEditable)
-    hint.textContent = editor.isEditable ? '保留段可在源码模式中查找。' : '当前为只读预览，替换请使用源码模式。'
+    hint.hidden = !source.readOnly && (isSource || (!inProjection() && editor.isEditable))
+    hint.textContent = source.readOnly ? '只读阅读已开启。可以查找，退出阅读后才可替换。'
+      : editor.isEditable ? '保留段可在源码模式中查找。' : '当前为只读预览，替换请使用源码模式。'
     mark(scroll)
   }
   function next(step) {
@@ -102,7 +104,7 @@ export function setupFind({ editor, source, getMode, inProjection, revealSourceI
   }
   function change(all) {
     rebuild()
-    if (!hits.length || (getMode() !== 'source' && !editor.isEditable)) return
+    if (!hits.length || (getMode() === 'source' ? source.readOnly : !editor.isEditable)) return
     const value = replacement.value
     const ranges = all ? hits : [hits[selected]]
     if (getMode() === 'source') {

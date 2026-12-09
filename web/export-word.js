@@ -221,6 +221,12 @@ export async function packWord(snapshot, assets) {
       } else if (tag === 'p' || tag === 'summary' || tag === 'img' || tag === 'figcaption') {
         out.push(new Paragraph({ ...(depth ? { indent: { left: depth * 350 } } : {}),
           children: await inline(tag === 'img' ? [node] : node.childNodes) }))
+      } else if (node.matches('nav.mose-toc')) {
+        out.push(new Paragraph({ keepNext: true, children: [new TextRun({ text: '目录', bold: true })] }))
+        for (const entry of node.querySelectorAll('li')) {
+          out.push(new Paragraph({ indent: { left: Number(entry.style.getPropertyValue('--toc-indent')) * 240 },
+            children: await inline(entry.childNodes) }))
+        }
       } else if (tag === 'blockquote' || node.matches('aside.mose-alert')) {
         out.push(...await blocks(node.childNodes, depth + 1))
       } else {

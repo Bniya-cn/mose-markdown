@@ -161,6 +161,36 @@ extension AppDelegate {
         let savedSource = try String(contentsOf: sourceURL, encoding: .utf8)
         try require(savedSource == after, "retry saves unsupported Markdown byte-for-byte with the new line")
 
+        let conflictURL = root.appendingPathComponent("conflict.md")
+        let origin = "# 保存冲突\n\n原内容。\n"
+        try Data(origin.utf8).write(to: conflictURL)
+        let (conflictModel, conflictWindow) = try await openTestDocument(conflictURL)
+        let localEdit = origin + "\n保留墨色里的草稿。\n"
+        try await check(conflictWindow, """
+            window.moshu.mode();
+            const field = document.querySelector('#markdown');
+            field.value = local;
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+            return window.moshu.text() === local;
+            """, "prepare independent editor and on-disk versions", arguments: ["local": localEdit])
+        let localDate = try conflictURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        let externalEdit = Data("# 保存冲突\n\n另一个编辑器修改了这份文件。\n".utf8)
+        try externalEdit.write(to: conflictURL)
+        if let localDate { try FileManager.default.setAttributes([.modificationDate: localDate], ofItemAtPath: conflictURL.path) }
+        var conflictReported = false
+        do {
+            try await saveTestDocument(conflictModel, to: conflictURL, operation: .saveOperation)
+        } catch {
+            conflictReported = error.localizedDescription.contains("另存为")
+        }
+        let preserved = try Data(contentsOf: conflictURL)
+        try require(conflictReported && preserved == externalEdit && conflictModel.isDocumentEdited,
+                    "external byte changes block a save and keep both versions even when the file timestamp is preserved")
+        let copyURL = root.appendingPathComponent("conflict-copy.md")
+        try await saveTestDocument(conflictModel, to: copyURL, operation: .saveAsOperation)
+        let savedCopy = try Data(contentsOf: copyURL)
+        try require(savedCopy == Data(localEdit.utf8), "Save As recovers the unsaved editing after a file conflict")
+
         let mixedURL = root.appendingPathComponent("mixed.md")
         let mixedBefore = try Data(contentsOf: mixedURL)
         let (mixedModel, mixedWindow) = try await openTestDocument(mixedURL)
@@ -500,8 +530,8 @@ extension AppDelegate {
             field.dispatchEvent(new Event('input', { bubbles: true }));
             return !document.querySelector('#source').hidden;
             """, "image export has an unsaved final block")
-        try await rasterWindow.writeExport(.png, to: root.appendingPathComponent("PNG长图实测.png"))
-        try await rasterWindow.writeExport(.jpeg, to: root.appendingPathComponent("JPG长图实测.jpg"))
+        try await rasterWindow.writeExport(.png, to: root.appendingPathComponent("PNG长图实测.png"), rasterWidth: 960)
+        try await rasterWindow.writeExport(.jpeg, to: root.appendingPathComponent("JPG长图实测.jpg"), rasterWidth: 960)
         try require(try Data(contentsOf: rasterURL) == beforeRaster && rasterModel.isDocumentEdited,
                     "native PNG and JPG export keep the source file and unsaved editing state")
 
@@ -539,6 +569,45 @@ extension AppDelegate {
                     && renderedCompat.contains("已校对再切回正文。") && renderedCompat.contains("==代码示例=="),
                     "standalone HTML preserves callout and highlight rendering")
         try await compatWindow.writeExport(.wordDocument, to: root.appendingPathComponent("兼容写法.docx"))
+
+        let tocURL = root.appendingPathComponent("navigation.md")
+        let tocBytes = try Data(contentsOf: tocURL)
+        let (tocModel, tocWindow) = try await openTestDocument(tocURL)
+        try await check(tocWindow, """
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            const links = [...document.querySelectorAll('.mose-toc:first-of-type a')];
+            const subs = [...document.querySelectorAll('.tiptap sub')].map(node => node.textContent);
+            return links.length === 4 && decodeURIComponent(links[3].getAttribute('href')) === '#核对-2'
+              && subs.join(',') === '2,long text' && document.querySelector('.tiptap sup:not([data-footnote])')?.textContent === '2'
+              && document.querySelector('.tiptap s')?.textContent === '已删除'
+              && document.querySelector('.tiptap code')?.textContent === 'H~2~O';
+            """, "TOC links disambiguate repeated headings; subscript and superscript coexist with code and strikethrough")
+        try await check(tocWindow, """
+            window.moshu.reading();
+            if (document.querySelector('.tiptap').isContentEditable) return false;
+            window.moshu.mode();
+            window.moshu.findOpen();
+            const query = document.querySelector('#find-query');
+            query.value = '核对项';
+            query.dispatchEvent(new Event('input', { bubbles: true }));
+            const locked = document.querySelector('#markdown').readOnly
+              && document.querySelector('#find-all').disabled;
+            window.moshu.reading();
+            document.querySelector('#find-replacement').value = '复核项';
+            document.querySelector('#find-all').click();
+            return locked && window.moshu.text().includes('### 二级复核项');
+            """, "read mode locks rich and source editing and restores Replace All on exit")
+        let tocHTML = root.appendingPathComponent("目录验收.html")
+        try await tocWindow.writeExport(.html, to: tocHTML)
+        let htmlTOC = try String(contentsOf: tocHTML, encoding: .utf8)
+        try require(htmlTOC.contains("id=\"核对-2\"") && htmlTOC.contains("二级复核项")
+                    && htmlTOC.contains("href=\"#%E6%A0%B8%E5%AF%B9-2\"") && htmlTOC.contains("<sub>2</sub>"),
+                    "export from source mode rebuilds TOC links for current unsaved headings")
+        try await tocWindow.writeExport(.wordDocument, to: root.appendingPathComponent("目录验收.docx"))
+        try await saveTestDocument(tocModel, to: tocURL, operation: .saveOperation)
+        let savedTOC = try Data(contentsOf: tocURL)
+        try require(savedTOC == Data(String(decoding: tocBytes, as: UTF8.self).replacingOccurrences(of: "核对项", with: "复核项").utf8),
+                    "TOC and typographic scripts survive a BOM and CRLF round trip")
 
         let failure = MoshuDocument()
         var rejected = false

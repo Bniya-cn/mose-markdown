@@ -124,8 +124,8 @@ final class PDFExport: NSObject, WKNavigationDelegate {
         try (bytes as Data).write(to: url, options: .atomic)
     }
 
-    func writeImage(_ html: String, format: UTType, to url: URL) async throws {
-        let width = 820
+    func writeImage(_ html: String, format: UTType, width: Int, to url: URL) async throws {
+        guard (480...1600).contains(width) else { throw CocoaError(.fileWriteUnknown) }
         page.setFrameSize(NSSize(width: width, height: 1080))
         try await load(html)
         guard let resources = Bundle.main.resourceURL else { throw CocoaError(.fileReadUnknown) }

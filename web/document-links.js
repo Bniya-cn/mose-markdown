@@ -1,4 +1,61 @@
 import { lexDocument } from './mixed-markdown.js'
+import { Node } from '@tiptap/core'
+
+export const DocumentTOC = Node.create({
+  name: 'moseToc',
+  group: 'block',
+  atom: true,
+  addAttributes() { return { raw: { default: '[TOC]' } } },
+  renderHTML() { return ['nav', { class: 'mose-toc', 'aria-label': '文内目录' }] },
+  markdownTokenizer: {
+    name: 'moseToc',
+    level: 'block',
+    start: () => -1,
+    tokenize(src) {
+      const raw = /^ {0,3}\[toc\][ \t]*(?=\n|$)(?!\n[ \t]*(?:=+|-+)[ \t]*(?:\n|$))/i.exec(src)?.[0]
+      if (raw) return { type: 'moseToc', raw }
+    },
+  },
+  parseMarkdown: token => ({ type: 'moseToc', attrs: { raw: token.raw } }),
+  renderMarkdown: node => node.attrs.raw,
+  addNodeView() {
+    return () => {
+      const dom = document.createElement('nav')
+      dom.className = 'mose-toc'
+      dom.setAttribute('aria-label', '文内目录')
+      dom.contentEditable = 'false'
+      return { dom, ignoreMutation: () => true }
+    }
+  },
+})
+
+const renderedTOCs = new WeakMap()
+
+export function renderDocumentTOCs(root, headings) {
+  const blocks = root.querySelectorAll('nav.mose-toc')
+  if (!blocks.length) return
+  const signature = JSON.stringify(headings.map(({ id, level, text }) => [id, level, text]))
+  const shallowest = Math.min(...headings.map(heading => heading.level))
+  for (const block of blocks) {
+    if (renderedTOCs.get(block) === signature) continue
+    renderedTOCs.set(block, signature)
+    const title = document.createElement('strong')
+    title.className = 'mose-toc-title'
+    title.textContent = '目录'
+    const list = document.createElement(headings.length ? 'ul' : 'p')
+    if (!headings.length) list.textContent = '添加标题后，目录会自动更新。'
+    for (const { id, level, text } of headings) {
+      const row = document.createElement('li')
+      row.style.setProperty('--toc-indent', level - shallowest)
+      const link = document.createElement('a')
+      link.setAttribute('href', '#' + encodeURIComponent(id))
+      link.textContent = text || '未命名标题'
+      row.append(link)
+      list.append(row)
+    }
+    block.replaceChildren(title, list)
+  }
+}
 
 function headingSlug(text) {
   return text.normalize('NFC').trim().toLowerCase()

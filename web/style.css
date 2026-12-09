@@ -122,6 +122,20 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .tiptap .mose-alert-body > :first-child { margin-top: 0; }
 .tiptap .mose-alert-body > :last-child { margin-bottom: 0; }
 .tiptap mark { color: var(--text); background: #f6e5a6; border-radius: .15em; padding-inline: .08em; box-decoration-break: clone; }
+.mose-toc { border-inline-start: 2px solid var(--line); padding: .4em .9em; margin: 1em 0; }
+.mose-toc ul { margin: .35em 0 0; padding: 0; list-style: none; }
+.mose-toc li { margin: .18em 0; padding-inline-start: calc(var(--toc-indent, 0) * 1em); }
+.mose-toc a { cursor: pointer; }
+.mose-toc p { margin: .3em 0 0; color: var(--secondary); }
+#read-toggle, #read-mode { font-size: 12px; padding-inline: 7px; white-space: nowrap; }
+#read-mode { color: var(--attention); background: var(--attention-bg); }
+#raster-dialog { width: min(365px, calc(100% - 36px)); padding: 1.3em 1.45em; background: var(--canvas); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }
+#raster-dialog h2 { font-size: 17px; margin: 0 0 1em; }
+#raster-dialog input { display: block; box-sizing: border-box; width: 100%; margin-top: .45em; padding: .5em; color: inherit; background: var(--code); border: 1px solid var(--line); border-radius: 5px; }
+#raster-dialog p { color: var(--secondary); line-height: 1.5; }
+#raster-dialog footer { display: flex; justify-content: end; gap: .45em; margin-top: 1.2em; }
+#raster-dialog footer button { min-height: 30px; padding-inline: .8em; border: 1px solid var(--line); }
+#raster-dialog footer .primary { color: var(--canvas); background: var(--accent); }
 @media (prefers-color-scheme: dark) {
   .tiptap .mose-alert { --alert: var(--alert-dark); }
   .tiptap mark { background: #634e27; }
