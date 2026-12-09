@@ -1,6 +1,6 @@
 import { findHeading, renderDocumentTOCs, richHeadings } from './document-links.js'
 
-export async function snapshotForExport(element, title) {
+export async function snapshotForExport(element, title, interchange = false) {
   const deadline = performance.now() + 4500
   while (element.querySelector('[data-render-pending]') && performance.now() < deadline) {
     await new Promise(resolve => setTimeout(resolve, 40))
@@ -47,6 +47,36 @@ export async function snapshotForExport(element, title) {
       image.setAttribute('src', 'mose-asset:' + assets.length)
       assets.push(local[1])
     } else image.removeAttribute('src')
+  }
+  if (interchange) {
+    for (const katex of content.querySelectorAll('.katex')) {
+      const math = katex.querySelector('math')
+      if (math) {
+        const annotation = math.querySelector('annotation[encoding="application/x-tex"]')
+        if (/\\(?:ce|pu)\s*\{/.test(annotation?.textContent || '')) annotation.remove()
+        katex.replaceWith(math)
+      }
+    }
+    for (const fence of content.querySelectorAll('.rendered-fence')) {
+      const diagram = fence.querySelector('.diagram-preview svg')
+      if (!diagram) continue
+      diagram.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+      const source = new Image()
+      source.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(diagram.outerHTML)
+      try {
+        await source.decode()
+        if (!source.naturalWidth || !source.naturalHeight) throw new Error('Missing diagram dimensions')
+        const scale = Math.min(2, 1600 / source.naturalWidth, 1500 / source.naturalHeight)
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(source.naturalWidth * scale))
+        canvas.height = Math.max(1, Math.round(source.naturalHeight * scale))
+        canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height)
+        const file = document.createElement('img')
+        file.alt = diagram.getAttribute('aria-label') || diagram.querySelector('title')?.textContent || '流程图'
+        file.src = canvas.toDataURL('image/png')
+        fence.replaceWith(file)
+      } catch { fence.querySelector('pre')?.removeAttribute('hidden') }
+    }
   }
   const safeTitle = document.createElement('span')
   safeTitle.textContent = title

@@ -41,8 +41,8 @@ async function cssForDocument() {
   return packedStyles
 }
 
-async function createExportHTML(snapshot, source) {
-  const [template, css] = await Promise.all([fs.readFile(path.join(resources, 'export.html'), 'utf8'), cssForDocument()])
+async function createExportHTML(snapshot, source, styled = true) {
+  const [template, css] = await Promise.all([fs.readFile(path.join(resources, 'export.html'), 'utf8'), styled ? cssForDocument() : ''])
   let content = snapshot.body
   for (let i = 0; i < snapshot.assets.length; i++) {
     const image = await readDocumentImage(source, snapshot.assets[i])

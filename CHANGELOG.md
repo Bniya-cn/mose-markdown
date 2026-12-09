@@ -1,5 +1,11 @@
 # 更新记录
 
+## 1.1.0
+
+- 新增「批量导入文档」，一次最多选择 30 份文件，分别写入含 Markdown 和图片的目录。单份失败会在批次结果中列出，其他文件继续导入。
+- 使用本机 Pandoc 3+ 导入 EPUB、ODT、RTF、LaTeX、Org、reStructuredText、OPML、MediaWiki、Textile 和 HTML；Word 继续使用内置导入。
+- 新增九种 Pandoc 导出格式。EPUB 和 ODT 可嵌入本地图片和流程图，文本格式的图片放在相邻的 `mose-assets` 目录。导出使用当前编辑内容，保持原文件不变。
+
 ## 1.0.0
 
 - 支持可点击的文内目录 `[TOC]` 和 `[toc]`。目录随标题更新，同名标题分别跳转；HTML 和 Word 导出保留目录链接。

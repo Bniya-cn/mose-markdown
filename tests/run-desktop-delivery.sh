@@ -35,3 +35,14 @@ kill -KILL "$child"
 wait "$child" 2>/dev/null || true
 child=""
 "$exe" tests/desktop-delivery.cjs "$fixture/crash/original.md" reopen
+if command -v pandoc >/dev/null 2>&1; then
+    mkdir -p "$fixture/conversion/imports"
+    cp tests/technical.md "$fixture/conversion/原笔记.md"
+    pandoc --sandbox --from=html --to=docx tests/conversion.html --output="$fixture/conversion/需要迁移.docx"
+    pandoc --sandbox --from=html --to=odt tests/conversion.html --output="$fixture/conversion/另一个旧稿.odt"
+    printf 'invalid epub' > "$fixture/conversion/无效.epub"
+    node --test tests/conversion.cjs
+    "$exe" tests/desktop-conversion.cjs "$fixture/conversion/原笔记.md"
+else
+    echo 'SKIP optional document conversion: Pandoc is not installed'
+fi

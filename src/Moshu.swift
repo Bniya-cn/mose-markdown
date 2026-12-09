@@ -214,6 +214,7 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
     private(set) var ready = false
     private(set) var workspace: WorkspaceSnapshot?
     private var workspaceBusy = false
+    private var batchImportBusy = false
     private var searchTask: Task<WorkspaceSearchReply?, Never>?
     private var searchRequest = 0
     private var afterReady: (() -> Void)?
@@ -536,6 +537,119 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
         return try WordImport.save(imported, from: source, in: destination)
     }
 
+    private func choosePandoc(for window: NSWindow) async throws -> URL? {
+        if let installed = DocumentConversion.findPandoc(),
+           (try? await Task.detached { try DocumentConversion.verify(installed) }.value) != nil {
+            return installed
+        }
+        let picker = NSOpenPanel()
+        picker.title = "选择本机 Pandoc"
+        picker.prompt = "使用此版本"
+        picker.message = "未发现 Pandoc 3 或更新版本。请选择本机已安装的 Pandoc；墨色不会联网下载。"
+        guard await picker.beginSheetModal(for: window) == .OK, let tool = picker.url else { return nil }
+        try await Task.detached { try DocumentConversion.verify(tool) }.value
+        return tool
+    }
+
+    func chooseBatchImport() {
+        guard let window, !batchImportBusy else { return }
+        guard ready else {
+            afterReady = { [weak self] in self?.chooseBatchImport() }
+            return
+        }
+        batchImportBusy = true
+        Task {
+            defer { batchImportBusy = false }
+            let input = NSOpenPanel()
+            input.title = "批量导入文档"
+            input.prompt = "选择文档"
+            input.allowedContentTypes = [.wordDocument] + DocumentConversion.formats.compactMap {
+                UTType(filenameExtension: $0.extension)
+            }
+            input.allowsMultipleSelection = true
+            guard await input.beginSheetModal(for: window) == .OK, let first = input.urls.first else { return }
+            guard input.urls.count <= 30 else {
+                window.presentError(WordImport.Problem("每次最多导入 30 份文档。请分批选择。"))
+                return
+            }
+            let output = NSOpenPanel()
+            output.title = "选择 Markdown 输出位置"
+            output.prompt = "导入到此处"
+            output.canChooseFiles = false
+            output.canChooseDirectories = true
+            output.canCreateDirectories = true
+            output.directoryURL = first.deletingLastPathComponent()
+            guard await output.beginSheetModal(for: window) == .OK, let destination = output.url else { return }
+            var converter: URL?
+            var unavailable = "未选择 Pandoc。"
+            if input.urls.contains(where: { $0.pathExtension.lowercased() != "docx" }) {
+                do { converter = try await choosePandoc(for: window) }
+                catch { unavailable = error.localizedDescription }
+            }
+            var opened: URL?
+            var success = 0
+            var failed: [String] = []
+            for (index, source) in input.urls.enumerated() {
+                run("window.moshu.linkNotice(message)", ["message": "正在导入 \(index + 1)/\(input.urls.count)：\(source.lastPathComponent)"])
+                do {
+                    let file: URL
+                    if source.pathExtension.lowercased() == "docx" {
+                        file = try await writeWordImport(from: source, in: destination).file
+                    } else {
+                        guard let converter else { throw WordImport.Problem(unavailable) }
+                        file = try await Task.detached {
+                            try DocumentConversion.importFile(converter, source: source, destination: destination)
+                        }.value
+                    }
+                    if opened == nil { opened = file }
+                    success += 1
+                } catch { failed.append(source.lastPathComponent + "：" + error.localizedDescription) }
+            }
+            let summary = "已导入 \(success) 份文档，结果保存在所选目录。"
+            run("window.moshu.linkNotice()")
+            if !failed.isEmpty {
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = summary + " \(failed.count) 份未转换。"
+                alert.informativeText = failed.prefix(8).joined(separator: "\n")
+                    + (failed.count > 8 ? "\n还有 \(failed.count - 8) 份。" : "")
+                alert.addButton(withTitle: "好")
+                _ = await alert.beginSheetModal(for: window)
+            }
+            if let opened { openDocumentTarget(opened, workspace: workspace, notice: summary) }
+        }
+    }
+
+    func exportConverted(_ format: DocumentConversion.Format) {
+        guard ready, let window else { return }
+        Task {
+            do {
+                guard let tool = try await choosePandoc(for: window) else { return }
+                let save = NSSavePanel()
+                save.title = "导出 " + format.label
+                save.prompt = "导出"
+                save.nameFieldLabel = "文件名："
+                save.allowedContentTypes = [UTType(filenameExtension: format.extension) ?? .data]
+                save.nameFieldStringValue = document?.fileURL?.deletingPathExtension().lastPathComponent ?? document?.displayName ?? "未命名"
+                if await save.beginSheetModal(for: window) == .OK, let chosen = save.url {
+                    let target = chosen.pathExtension.lowercased() == format.extension
+                        ? chosen : chosen.appendingPathExtension(format.extension)
+                    try await writeConverted(tool, format: format, to: target)
+                }
+            } catch { window.presentError(error) }
+        }
+    }
+
+    func writeConverted(_ tool: URL, format: DocumentConversion.Format, to target: URL) async throws {
+        let source = (document as? MoshuDocument)?.assetSource
+        let snapshot: Any = try await withCheckedThrowingContinuation { continuation in
+            run("return await window.moshu.exportSnapshot(true)") { continuation.resume(with: $0) }
+        }
+        let html = try DocumentExport.html(snapshot: snapshot, source: source, styled: false)
+        let title = document?.fileURL?.deletingPathExtension().lastPathComponent ?? document?.displayName ?? "未命名"
+        try await Task.detached { try DocumentConversion.export(tool, format: format, title: title, html: html, to: target) }.value
+    }
+
     func chooseWorkspace() {
         guard let window, !workspaceBusy else { return }
         if !ready {
@@ -672,6 +786,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func exportPNG(_ sender: Any?) { editor?.exportDocument(.png) }
     @objc func exportJPG(_ sender: Any?) { editor?.exportDocument(.jpeg) }
     @objc func importWord(_ sender: Any?) { activeOrNewEditor()?.chooseWord() }
+    @objc func importBatch(_ sender: Any?) { activeOrNewEditor()?.chooseBatchImport() }
+    @objc func exportOther(_ sender: NSMenuItem) {
+        if let extensionName = sender.representedObject as? String,
+           let format = DocumentConversion.formats.first(where: { $0.extension == extensionName }) {
+            editor?.exportConverted(format)
+        }
+    }
     @objc func findOpen(_ sender: Any?) { editor?.run("window.moshu.findOpen()") }
     @objc func toggleFocus(_ sender: Any?) { editor?.run("window.moshu.focus()") }
     @objc func toggleReading(_ sender: Any?) { editor?.run("window.moshu.reading()") }
@@ -723,6 +844,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quick.target = self
         file.addItem(.separator())
         file.addItem(withTitle: "导入 Word…", action: #selector(importWord(_:)), keyEquivalent: "").target = self
+        file.addItem(withTitle: "批量导入文档…", action: #selector(importBatch(_:)), keyEquivalent: "").target = self
         file.addItem(withTitle: "保存", action: #selector(NSDocument.save(_:)), keyEquivalent: "s")
         let saveAs = file.addItem(withTitle: "另存为…", action: #selector(NSDocument.saveAs(_:)), keyEquivalent: "s")
         saveAs.keyEquivalentModifierMask = [.command, .shift]
@@ -732,6 +854,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         export.addItem(withTitle: "Word（.docx）…", action: #selector(exportWord(_:)), keyEquivalent: "").target = self
         export.addItem(withTitle: "PNG 图片…", action: #selector(exportPNG(_:)), keyEquivalent: "").target = self
         export.addItem(withTitle: "JPG 图片…", action: #selector(exportJPG(_:)), keyEquivalent: "").target = self
+        let other = NSMenu(title: "其他格式（Pandoc）")
+        for format in DocumentConversion.formats where format.writer != nil {
+            let item = other.addItem(withTitle: format.label + "…", action: #selector(exportOther(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = format.extension
+        }
+        let otherMenu = NSMenuItem(title: other.title, action: nil, keyEquivalent: "")
+        otherMenu.submenu = other
+        export.addItem(otherMenu)
         let exportMenu = NSMenuItem(title: "导出", action: nil, keyEquivalent: "")
         exportMenu.submenu = export
         file.addItem(exportMenu)

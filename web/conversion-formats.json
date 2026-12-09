@@ -1,0 +1,15 @@
+[
+  { "extension": "epub", "label": "EPUB 电子书", "reader": "epub", "writer": "epub3", "standalone": true },
+  { "extension": "odt", "label": "OpenDocument 文档", "reader": "odt", "writer": "odt", "standalone": true },
+  { "extension": "rtf", "label": "RTF 富文本", "reader": "rtf", "writer": "rtf", "standalone": true },
+  { "extension": "tex", "label": "LaTeX", "reader": "latex", "writer": "latex", "standalone": true },
+  { "extension": "org", "label": "Org", "reader": "org", "writer": "org" },
+  { "extension": "rst", "label": "reStructuredText", "reader": "rst", "writer": "rst" },
+  { "extension": "opml", "label": "OPML 大纲", "reader": "opml", "writer": "opml", "standalone": true },
+  { "extension": "mediawiki", "label": "MediaWiki", "reader": "mediawiki", "writer": "mediawiki" },
+  { "extension": "textile", "label": "Textile", "reader": "textile", "writer": "textile" },
+  { "extension": "html", "label": "HTML 文档", "reader": "html" },
+  { "extension": "htm", "label": "HTML 文档", "reader": "html" },
+  { "extension": "latex", "label": "LaTeX", "reader": "latex" },
+  { "extension": "ltx", "label": "LaTeX", "reader": "latex" }
+]

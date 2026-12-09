@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 ./build-web.sh
 app="build/墨色.app"
-sources=(src/main.swift src/Moshu.swift src/Workspace.swift src/Export.swift src/Import.swift src/Drafts.swift src/History.swift)
+sources=(src/main.swift src/Moshu.swift src/Workspace.swift src/Export.swift src/Import.swift src/Conversion.swift src/Drafts.swift src/History.swift)
 flags=()
 if [[ "${1:-}" == "--smoke" ]]; then
     app="build/墨色验收.app"

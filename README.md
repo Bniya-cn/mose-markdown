@@ -8,7 +8,7 @@
 <p align="center">一页写作 · 原样保存 .md · 图表和公式离线渲染</p>
 
 <p align="center">
-  <a href="https://github.com/Bniya-cn/mose-markdown/releases/latest"><strong>下载墨色 1.0</strong></a> ·
+  <a href="https://github.com/Bniya-cn/mose-markdown/releases/latest"><strong>下载墨色</strong></a> ·
   <a href="开始使用.md">开始使用</a> ·
   <a href="#从源码构建">从源码构建</a> ·
   <a href="CHANGELOG.md">更新记录</a>
@@ -22,23 +22,25 @@
 
 墨色是一个独立的简体中文桌面编辑器。菜单和排版工具用到时再打开；写作、搜索、版本历史和导出都在本机完成。文档还是普通 UTF-8 Markdown，可以交给其他编辑器继续使用。
 
-**1.0 新增**：会随标题更新的文内目录、Typora 上下标、保护源码与正文的只读阅读，以及自定宽度的离线长图。可从[迁移样稿](tests/navigation.md)试写。
+**1.1 新增**：一次迁移一批旧文档，再把成稿导为 EPUB、ODT、LaTeX 等格式。内置 Word 导入仍可直接使用；其他文件转换使用本机的 [Pandoc 3 或更新版本](https://pandoc.org/installing.html)。
 
 | 你可以做什么 | 墨色怎么处理 |
 | --- | --- |
 | 写正文 | 在同一页编辑标题、列表、表格和任务；随时切换源码，按需打开大纲和专注模式。 |
 | 打开已有技术文档 | 在正文显示 LaTeX、化学式、Mermaid、`flow` / `flowchart` 和 `sequence`；点击脚注可跳到定义再返回。 |
 | 继续写 Typora 或 GitHub 的文档 | 渲染文内目录、上下标、五种中文提示块和高亮，保存时保留 Markdown 写法。 |
-| 从 Word 换到 Markdown | 离线导入 `.docx`，生成可编辑的 Markdown 和独立的图片目录，保留原 Word。 |
+| 把旧文档带进来 | 内置 Word 导入，也能用本机 Pandoc 批量导入 EPUB、ODT、HTML 等旧稿。每份结果各自有 Markdown 与图片文件，原件保留。 |
 | 编辑带扩展语法的旧稿 | 支持的段落继续可视编辑，混合文档里的 YAML、原始 HTML 和复杂语法保留原文。 |
 | 管理一个本地文档目录 | 搜索文件名或正文，跳转到命中行；本地链接和 Wiki 链接可以打开另一篇文档并定位到标题。 |
-| 恢复和交付成稿 | 对照本机保存的历史版本，恢复异常退出时的草稿，或导出离线 HTML、A4 PDF、可编辑的 Word 和 PNG / JPG 长图。 |
+| 恢复和交付成稿 | 对照本机历史、恢复异常退出前的草稿；可导出 HTML、A4 PDF、Word、PNG/JPG 长图，也可交付 EPUB、ODT 或 LaTeX。 |
 
 ## 下载与使用
 
 前往 [GitHub Releases](https://github.com/Bniya-cn/mose-markdown/releases/latest) 选择平台。解压后可以打开包里的 `目录与上下标示例.md`、`技术示例.md`、`兼容写法示例.md`、`旧图表示例.md` 或 `链接示例/阅读入口.md`。
 
 在「文件 → 导入 Word…」可以把已有 `.docx` 转成 Markdown；在「文件 → 导出」选择 **Word（.docx）** 可以把成稿交给使用 Word 的同事。两种操作都在本机完成。
+
+文档较多时用「文件 → 批量导入文档…」，可混合选择文件，最后一次选择输出目录。需要 EPUB、ODT 或其他交换格式时，走「文件 → 导出 → 其他格式（Pandoc）」。完整格式和图片处理说明见 [开始使用](开始使用.md#批量导入和更多导出格式)。
 
 想直接分享排好的成稿，在「文件 → 导出」选择 **PNG 图片** 或 **JPG 图片**，宽度可以选 480–1600 像素。长图会带上文中的表格、公式、流程图和可读取的本地图片，也会包含尚未保存的修改。
 
@@ -70,6 +72,7 @@ node package-windows.mjs --arm64
 ```
 
 如需在 Mac 上运行 Electron 回归测试，使用常规 `npm ci` 安装测试所需的 Electron 可执行文件。构建结果位于 `build/墨色.app` 与 `build/windows/`。
+安装 Pandoc 之后，`./tests/run-desktop-delivery.sh` 会额外验证九种输出、批量导入和断网边界。
 
 ## 参考与依赖
 

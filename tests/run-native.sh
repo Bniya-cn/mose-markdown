@@ -24,6 +24,7 @@ copytree('tests/linked-documents', dest / 'links')
 (dest / 'navigation.md').write_bytes(b'\xef\xbb\xbf' + Path('tests/navigation.md').read_bytes().replace(b'\n', b'\r\n'))
 text = Path('tests/technical.md').read_text()
 text += '\n## 本地图\n\n![离线插图](./同目录%20图片.png)\n'
+text += '\n## 格式核对\n\n| 格式 | 用途 |\n| --- | --- |\n| EPUB | 离线阅读 |\n| ODT | 继续编辑 |\n'
 for i in range(1, 28):
     text += f'\n## 附录 {i:02}\n\n' + '这是一段用于验证分页与中途内容完整性的临时文稿。墨色应将此段完整排版。' * 6 + '\n'
 text += '\n## 最后一页哨兵\n\n末页内容必须保留。\n'
@@ -51,6 +52,7 @@ if [[ -n "${MOSE_EXPORT_TEST_ARTIFACTS:-}" ]]; then
     done
     if [[ -f "$temp/兼容写法.html" ]]; then cp "$temp/兼容写法.html" "$MOSE_EXPORT_TEST_ARTIFACTS/"; fi
     if [[ -f "$temp/目录验收.html" ]]; then cp "$temp/目录验收.html" "$MOSE_EXPORT_TEST_ARTIFACTS/"; fi
+    if [[ -d "$temp/格式转换" ]]; then ditto "$temp/格式转换" "$MOSE_EXPORT_TEST_ARTIFACTS/格式转换"; fi
     if [[ -d "$temp/Word导出实测 - Word 导入" ]]; then
         ditto "$temp/Word导出实测 - Word 导入" "$MOSE_EXPORT_TEST_ARTIFACTS/Word导出实测 - Word 导入"
     fi

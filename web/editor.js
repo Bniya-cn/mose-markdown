@@ -473,9 +473,9 @@ document.addEventListener('click', (event) => {
   }
 })
 
-async function exportSnapshot() {
+async function exportSnapshot(interchange = false) {
   const title = byId('filename').textContent.replace(/\.(?:md|markdown|mdown|mkd)$/i, '')
-  if (preparedText === markdown && !guarded) return snapshotForExport(editor.view.dom, title)
+  if (preparedText === markdown && !guarded) return snapshotForExport(editor.view.dom, title, interchange)
   const stage = document.createElement('div')
   stage.className = 'export-stage'
   stage.setAttribute('aria-hidden', 'true')
@@ -491,11 +491,11 @@ async function exportSnapshot() {
       const raw = document.createElement('pre')
       raw.textContent = markdown
       stage.replaceChildren(raw)
-      return await snapshotForExport(stage, title)
+      return await snapshotForExport(stage, title, interchange)
     }
     draft.chain().setMeta('mose-load', true).setContent(mixed?.content || parsed, { emitUpdate: false }).run()
     syncFootnotes(draft.view.dom)
-    return await snapshotForExport(draft.view.dom, title)
+    return await snapshotForExport(draft.view.dom, title, interchange)
   } finally {
     draft.destroy()
     stage.remove()

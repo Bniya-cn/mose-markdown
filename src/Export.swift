@@ -29,22 +29,26 @@ func readDocumentImage(_ document: URL?, encoded: String) -> (data: Data, mime: 
 enum DocumentExport {
     private static let directory = Bundle.main.resourceURL?.appendingPathComponent("Web", isDirectory: true)
 
-    static func html(snapshot: Any, source: URL?) throws -> String {
+    static func html(snapshot: Any, source: URL?, styled: Bool = true) throws -> String {
         guard let values = snapshot as? [String: Any], let title = values["title"] as? String,
               var body = values["body"] as? String, let assets = values["assets"] as? [String],
               let directory else { throw CocoaError(.fileWriteUnknown) }
         let template = try String(contentsOf: directory.appendingPathComponent("export.html"), encoding: .utf8)
-        let theme = try String(contentsOf: directory.appendingPathComponent("export.css"), encoding: .utf8)
-        var math = try String(contentsOf: directory.appendingPathComponent("katex.min.css"), encoding: .utf8)
-        math = math.replacingOccurrences(of: #",url\(fonts/[\w-]+\.(woff|ttf)\)\s*format\("[a-z0-9]+"\)"#,
+        var styles = ""
+        if styled {
+            let theme = try String(contentsOf: directory.appendingPathComponent("export.css"), encoding: .utf8)
+            var math = try String(contentsOf: directory.appendingPathComponent("katex.min.css"), encoding: .utf8)
+            math = math.replacingOccurrences(of: #",url\(fonts/[\w-]+\.(woff|ttf)\)\s*format\("[a-z0-9]+"\)"#,
                                           with: "", options: .regularExpression)
-        let fonts = try FileManager.default.contentsOfDirectory(at: directory.appendingPathComponent("fonts"),
+            let fonts = try FileManager.default.contentsOfDirectory(at: directory.appendingPathComponent("fonts"),
                                                                 includingPropertiesForKeys: nil)
-        for font in fonts where font.pathExtension == "woff2" {
-            let path = "url(fonts/" + font.lastPathComponent + ")"
-            guard math.contains(path) else { continue }
-            let base64 = try Data(contentsOf: font).base64EncodedString()
-            math = math.replacingOccurrences(of: path, with: "url(data:font/woff2;base64," + base64 + ")")
+            for font in fonts where font.pathExtension == "woff2" {
+                let path = "url(fonts/" + font.lastPathComponent + ")"
+                guard math.contains(path) else { continue }
+                let base64 = try Data(contentsOf: font).base64EncodedString()
+                math = math.replacingOccurrences(of: path, with: "url(data:font/woff2;base64," + base64 + ")")
+            }
+            styles = math + "\n" + theme
         }
         for (index, asset) in assets.enumerated() {
             let marker = " src=\"mose-asset:\(index)\""
@@ -56,7 +60,7 @@ enum DocumentExport {
         return template.components(separatedBy: "%%").map { piece in
             switch piece {
             case "MOSE_TITLE": return title
-            case "MOSE_CSS": return math + "\n" + theme
+            case "MOSE_CSS": return styles
             case "MOSE_BODY": return body
             default: return piece
             }

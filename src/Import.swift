@@ -15,13 +15,7 @@ enum WordImport {
         return try Data(contentsOf: source).base64EncodedString()
     }
 
-    static func save(_ result: Any, from source: URL, in destination: URL) throws -> (file: URL, notice: String) {
-        guard let imported = result as? [String: Any] else { throw Problem("无法导入此 Word 文件。") }
-        if let message = imported["error"] as? String { throw Problem(message) }
-        guard let text = imported["text"] as? String, let images = imported["images"] as? [[String: String]],
-              let warnings = imported["warnings"] as? [String: Int] else {
-            throw Problem("无法导入此 Word 文件。")
-        }
+    static func suggestedName(_ source: URL) -> String {
         let invalid = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "<>:\"/\\|?*"))
         let raw = source.deletingPathExtension().lastPathComponent.components(separatedBy: invalid).joined(separator: "_")
         var name = String(raw.trimmingCharacters(in: CharacterSet(charactersIn: " .")).prefix(80))
@@ -29,19 +23,33 @@ enum WordImport {
         if name.range(of: #"^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)"#, options: [.regularExpression, .caseInsensitive]) != nil {
             name = "_" + name
         }
+        return name
+    }
+
+    static func reserveFolder(in destination: URL, name: String, label: String) throws -> URL {
         let files = FileManager.default
-        var created: URL?
         for i in 1...100 {
-            let folder = destination.appendingPathComponent(name + " - Word 导入" + (i == 1 ? "" : " \(i)"), isDirectory: true)
+            let folder = destination.appendingPathComponent(name + " - " + label + " 导入" + (i == 1 ? "" : " \(i)"), isDirectory: true)
             do {
                 try files.createDirectory(at: folder, withIntermediateDirectories: false)
-                created = folder
-                break
+                return folder
             } catch let error as CocoaError where error.code == .fileWriteFileExists {
                 continue
             }
         }
-        guard let folder = created else { throw Problem("存在太多同名导入，请选择另一个输出目录。") }
+        throw Problem("存在太多同名导入，请选择另一个输出目录。")
+    }
+
+    static func save(_ result: Any, from source: URL, in destination: URL) throws -> (file: URL, notice: String) {
+        guard let imported = result as? [String: Any] else { throw Problem("无法导入此 Word 文件。") }
+        if let message = imported["error"] as? String { throw Problem(message) }
+        guard let text = imported["text"] as? String, let images = imported["images"] as? [[String: String]],
+              let warnings = imported["warnings"] as? [String: Int] else {
+            throw Problem("无法导入此 Word 文件。")
+        }
+        let name = suggestedName(source)
+        let folder = try reserveFolder(in: destination, name: name, label: "Word")
+        let files = FileManager.default
         do {
             let allowed: Set<String> = ["png", "jpg", "gif", "webp", "avif", "heic"]
             let assets = folder.appendingPathComponent("assets", isDirectory: true)

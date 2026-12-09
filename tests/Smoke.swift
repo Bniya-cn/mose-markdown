@@ -609,6 +609,35 @@ extension AppDelegate {
         try require(savedTOC == Data(String(decoding: tocBytes, as: UTF8.self).replacingOccurrences(of: "核对项", with: "复核项").utf8),
                     "TOC and typographic scripts survive a BOM and CRLF round trip")
 
+        if let converter = DocumentConversion.findPandoc() {
+            try DocumentConversion.verify(converter)
+            let exports = root.appendingPathComponent("格式转换", isDirectory: true)
+            try FileManager.default.createDirectory(at: exports, withIntermediateDirectories: false)
+            var output: [URL] = []
+            for ext in ["epub", "odt", "tex"] {
+                guard let format = DocumentConversion.formats.first(where: { $0.extension == ext }) else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                let target = exports.appendingPathComponent("离线转换." + ext)
+                try await exportWindow.writeConverted(converter, format: format, to: target)
+                output.append(target)
+            }
+            let imported = try DocumentConversion.importFile(converter, source: output[1], destination: exports)
+            let markdown = try String(contentsOf: imported, encoding: .utf8)
+            let resources = imported.deletingLastPathComponent().appendingPathComponent("assets", isDirectory: true)
+            let files = FileManager.default.enumerator(atPath: resources.path)?.allObjects as? [String] ?? []
+            try require(markdown.contains("仅出现在未保存源码中的一句。") && markdown.contains("assets/")
+                        && files.filter { $0.hasSuffix(".png") }.count >= 2
+                        && markdown.contains("离线阅读") && markdown.contains(#"\rightarrow"#),
+                        "native ODT round trip preserves unsaved text, images, the table and rendered chemistry")
+            let tex = try String(contentsOf: output[2], encoding: .utf8)
+            try require(tex.contains("mose-assets/embedded-") && tex.contains(#"\int"#)
+                        && !tex.contains("data:image") && ((try? Data(contentsOf: exportURL)) == beforeExport),
+                        "native LaTeX export keeps the formula and portable image references without saving the source")
+        } else {
+            print("SKIP optional document conversion: Pandoc is not installed")
+        }
+
         let failure = MoshuDocument()
         var rejected = false
         do {

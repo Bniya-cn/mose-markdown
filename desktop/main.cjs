@@ -8,6 +8,7 @@ const { scanWorkspace, resolveWorkspaceFile, relativeToRoot, searchWorkspace, re
 const { HistoryStore, singleLimit } = require('./history.cjs')
 const { DraftStore } = require('./drafts.cjs')
 const { createExportHTML, readDocumentImage, captureExportImage } = require('./export.cjs')
+const conversion = require('./conversion.cjs')
 const { readWord, saveWordImport } = require('./import.cjs')
 
 const entry = path.join(__dirname, 'web', 'index.html')
@@ -283,6 +284,83 @@ async function importWord(model) {
   if (opened.ready) await call(opened, 'linkNotice', notice)
   else opened.importNotice = notice
 }
+
+async function choosePandoc(model) {
+  const installed = await conversion.findPandoc()
+  if (installed) {
+    try { await conversion.verifyPandoc(installed); return installed } catch { /* Allow choosing a newer copy. */ }
+  }
+  const result = await dialog.showOpenDialog(model.win, {
+    title: '选择本机 Pandoc', buttonLabel: '使用此版本',
+    message: '未发现 Pandoc 3 或更新版本。请选择本机已安装的 Pandoc；墨色不会联网下载。',
+    properties: ['openFile'],
+  })
+  if (result.canceled || !result.filePaths[0]) return null
+  await conversion.verifyPandoc(result.filePaths[0])
+  return result.filePaths[0]
+}
+
+async function importBatch(model) {
+  if (!model?.ready) return
+  const result = await dialog.showOpenDialog(model.win, {
+    title: '批量导入文档', buttonLabel: '选择文档', properties: ['openFile', 'multiSelections'],
+    filters: [{ name: '可转换的文档', extensions: ['docx', ...conversion.formats.map(format => format.extension)] }],
+  })
+  if (result.canceled || !result.filePaths.length) return
+  if (result.filePaths.length > 30) throw new Error('每次最多导入 30 份文档。请分批选择。')
+  const folder = await dialog.showOpenDialog(model.win, { title: '选择 Markdown 输出位置', buttonLabel: '导入到此处',
+    properties: ['openDirectory', 'createDirectory'], defaultPath: path.dirname(result.filePaths[0]) })
+  if (folder.canceled || !folder.filePaths[0]) return
+  const destination = folder.filePaths[0]
+  let converter
+  let unavailable = '未选择 Pandoc。'
+  if (result.filePaths.some(source => path.extname(source).toLowerCase() !== '.docx')) {
+    try { converter = await choosePandoc(model) } catch (error) { unavailable = error.message }
+  }
+  const failed = []
+  let first
+  let success = 0
+  for (const [index, source] of result.filePaths.entries()) {
+    try {
+      await call(model, 'linkNotice', '正在导入 ' + (index + 1) + '/' + result.filePaths.length + '：' + path.basename(source))
+      let file
+      if (path.extname(source).toLowerCase() === '.docx') {
+        file = await saveWordImport(source, destination, await call(model, 'importWord', await readWord(source)))
+      } else {
+        if (!converter) throw new Error(unavailable)
+        file = await conversion.importDocument(converter, source, destination)
+      }
+      first ??= file
+      success++
+    } catch (error) { failed.push(path.basename(source) + '：' + error.message) }
+  }
+  const summary = '已导入 ' + success + ' 份文档，结果保存在所选目录。'
+  await call(model, 'linkNotice')
+  if (first) {
+    const opened = await openFile(first, model.workspace)
+    if (opened.ready) await call(opened, 'linkNotice', summary)
+    else opened.importNotice = summary
+  }
+  if (failed.length) await dialog.showMessageBox(model.win, { type: 'warning',
+    title: '批量导入结果', message: summary + ' ' + failed.length + ' 份未转换。',
+    detail: failed.slice(0, 8).join('\n') + (failed.length > 8 ? '\n还有 ' + (failed.length - 8) + ' 份。' : '') })
+}
+
+async function exportConverted(model, format) {
+  if (!model?.ready) return
+  const tool = await choosePandoc(model)
+  if (!tool) return
+  const title = path.parse(name(model)).name
+  const output = await dialog.showSaveDialog(model.win, { title: '导出 ' + format.label, buttonLabel: '导出',
+    nameFieldLabel: '文件名：', defaultPath: title + '.' + format.extension,
+    filters: [{ name: format.label, extensions: [format.extension] }] })
+  if (output.canceled || !output.filePath) return
+  const target = path.extname(output.filePath).toLowerCase() === '.' + format.extension
+    ? output.filePath : output.filePath + '.' + format.extension
+  const snapshot = await call(model, 'exportSnapshot', true)
+  const html = await createExportHTML(snapshot, model.file || model.restored?.path, false)
+  await conversion.exportDocument(tool, format, title, html, target)
+}
 function createWindow(file = null, base = empty(), workspace = null, restored = null) {
   const imageHost = randomUUID()
   const win = new BrowserWindow({
@@ -425,14 +503,16 @@ app.whenReady().then(async () => {
       item('新建', 'CmdOrCtrl+N', () => createWindow()),
       item('打开…', 'CmdOrCtrl+O', () => { const model = current(); task(model, () => openDialog(model)) }),
       item('导入 Word…', undefined, () => { const model = current(); task(model, () => importWord(model)) }),
+      item('批量导入文档…', undefined, () => { const model = current(); task(model, () => importBatch(model)) }),
       item('打开文件夹…', undefined, () => { const model = current(); task(model, () => pickWorkspace(model)) }),
       item('快速打开…', 'CmdOrCtrl+Shift+O', () => action('quickOpen')),
       item('搜索工作区正文…', 'CmdOrCtrl+Shift+F', () => action('workspaceContentSearch')),
       item('保存', 'CmdOrCtrl+S', () => { const model = current(); task(model, () => save(model)) }),
       item('另存为…', 'CmdOrCtrl+Shift+S', () => { const model = current(); task(model, () => save(model, true)) }),
-      { label: '导出', submenu: ['html', 'pdf', 'docx', 'png', 'jpg'].map(format => item(exportLabel(format) + '…', undefined, () => {
+      { label: '导出', submenu: [...['html', 'pdf', 'docx', 'png', 'jpg'].map(format => item(exportLabel(format) + '…', undefined, () => {
         const model = current(); task(model, () => exportDocument(model, format))
-      })) },
+      })), { label: '其他格式（Pandoc）', submenu: conversion.formats.filter(format => format.writer).map(format =>
+        item(format.label + '…', undefined, () => { const model = current(); task(model, () => exportConverted(model, format)) })) }] },
       item('恢复草稿…', undefined, () => { const model = current(); task(model, () => listDrafts(model, true)) }),
       item('版本历史…', undefined, () => { const model = current(); task(model, () => showHistory(model)) }),
       { type: 'separator' }, { label: '关闭窗口', role: 'close' },

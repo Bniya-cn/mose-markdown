@@ -11,22 +11,29 @@ async function readWord(source) {
   return (await fs.readFile(source)).toString('base64')
 }
 
-async function saveWordImport(source, destination, imported) {
+function importName(source) {
   let name = path.basename(source, path.extname(source)).replace(/[\x00-\x1f<>:"/\\|?*]/g, '_')
     .replace(/^[ .]+|[ .]+$/g, '').slice(0, 80) || '文稿'
   if (/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(name)) name = '_' + name
-  let folder
+  return name
+}
+
+async function reserveImportFolder(destination, name, label) {
   for (let i = 1; i <= 100; i++) {
-    const candidate = path.join(destination, name + ' - Word 导入' + (i === 1 ? '' : ' ' + i))
+    const candidate = path.join(destination, name + ' - ' + label + ' 导入' + (i === 1 ? '' : ' ' + i))
     try {
       await fs.mkdir(candidate)
-      folder = candidate
-      break
+      return candidate
     } catch (error) {
       if (error.code !== 'EEXIST') throw error
     }
   }
-  if (!folder) throw new Error('存在太多同名导入，请选择另一个输出目录。')
+  throw new Error('存在太多同名导入，请选择另一个输出目录。')
+}
+
+async function saveWordImport(source, destination, imported) {
+  const name = importName(source)
+  const folder = await reserveImportFolder(destination, name, 'Word')
   try {
     if (imported.images.length) await fs.mkdir(path.join(folder, 'assets'))
     for (const [index, image] of imported.images.entries()) {
@@ -43,4 +50,4 @@ async function saveWordImport(source, destination, imported) {
   }
 }
 
-module.exports = { readWord, saveWordImport }
+module.exports = { readWord, saveWordImport, importName, reserveImportFolder }
