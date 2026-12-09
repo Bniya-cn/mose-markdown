@@ -4,6 +4,7 @@ import katex from 'katex'
 import 'katex/contrib/mhchem'
 import mermaid from 'mermaid'
 import { renderLegacyDiagram } from './legacy-diagrams.js'
+import { openDiagramViewer } from './diagram-viewer.js'
 
 export function typeset(element, latex, displayMode) {
   katex.render(latex, element, { displayMode, trust: false, throwOnError: false, maxSize: 20, maxExpand: 500 })
@@ -134,10 +135,16 @@ export const RenderedCode = CodeBlock.extend({
       button.contentEditable = 'false'
       button.textContent = '显示源码'
       button.setAttribute('aria-expanded', 'false')
+      const open = document.createElement('button')
+      open.type = 'button'
+      open.className = 'diagram-open'
+      open.contentEditable = 'false'
+      open.textContent = '放大查看'
+      open.hidden = true
       view.className = 'diagram-preview'
       view.contentEditable = 'false'
       pre.append(code)
-      root.append(view, button, pre)
+      root.append(view, open, button, pre)
       let current = node
       let expanded = false
       let pending
@@ -152,6 +159,7 @@ export const RenderedCode = CodeBlock.extend({
         const style = current.attrs.language ? 'language-' + current.attrs.language : ''
         if (code.className !== style) code.className = style
         view.hidden = button.hidden = !enriched
+        if (!diagram) open.hidden = true
         pre.hidden = enriched && !expanded
         button.textContent = expanded ? '收起源码' : '显示源码'
         button.setAttribute('aria-expanded', String(expanded))
@@ -169,6 +177,7 @@ export const RenderedCode = CodeBlock.extend({
           return
         }
         view.dataset.renderPending = ''
+        open.hidden = true
         pending = setTimeout(async () => {
           try {
             if (!text.trim()) throw new Error('Empty diagram')
@@ -179,6 +188,7 @@ export const RenderedCode = CodeBlock.extend({
             if (rendered.localName !== 'svg') throw new Error('Invalid SVG')
             view.classList.remove('diagram-error')
             view.replaceChildren(document.importNode(rendered, true))
+            open.hidden = false
           } catch {
             if (expected !== revision) return
             view.classList.add('diagram-error')
@@ -187,6 +197,12 @@ export const RenderedCode = CodeBlock.extend({
             if (expected === revision) delete view.dataset.renderPending
           }
         }, 120)
+      }
+      open.onclick = () => {
+        const svg = view.querySelector('svg')
+        if (!svg) return
+        const lang = (current.attrs.language || '').toLowerCase()
+        openDiagramViewer(svg, open, lang === 'sequence' ? '时序图' : lang === 'mermaid' ? '图表' : '流程图')
       }
       button.onclick = () => {
         expanded = !expanded
@@ -197,7 +213,7 @@ export const RenderedCode = CodeBlock.extend({
       render()
       return {
         dom: root, contentDOM: code,
-        stopEvent: event => button.contains(event.target) || view.contains(event.target),
+        stopEvent: event => button.contains(event.target) || open.contains(event.target) || view.contains(event.target),
         ignoreMutation: mutation => mutation.type !== 'selection' && !code.contains(mutation.target),
         update(next) { if (next.type !== current.type) return false; current = next; render(); return true },
         destroy() { clearTimeout(pending); revision++ },

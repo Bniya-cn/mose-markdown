@@ -18,6 +18,7 @@ sample = Path('tests/roundtrip.md').read_bytes().replace(b'\n', b'\r\n')
 (dest / 'mixed.md').write_bytes(b'\xef\xbb\xbf' + Path('tests/mixed.md').read_bytes().replace(b'\n', b'\r\n'))
 copytree('tests/linked-documents', dest / 'links')
 (dest / 'technical.md').write_bytes(Path('tests/technical.md').read_bytes())
+(dest / 'appearance.css').write_bytes(Path('tests/appearance.css').read_bytes())
 (dest / 'word-export.md').write_bytes(b'\xef\xbb\xbf' + Path('tests/word-export.md').read_bytes().replace(b'\n', b'\r\n'))
 (dest / 'legacy.md').write_bytes(b'\xef\xbb\xbf' + Path('tests/legacy-diagrams.md').read_bytes().replace(b'\n', b'\r\n'))
 (dest / 'compat.md').write_bytes(b'\xef\xbb\xbf' + Path('tests/compat-markdown.md').read_bytes().replace(b'\n', b'\r\n'))
@@ -34,7 +35,7 @@ PY
 magick -size 24x24 xc:'#456e59' "$temp/同目录 图片.png"
 python3 tests/verify-raster.py fixture "$temp"
 status=0
-MOSE_DRAFT_TEST_DIR="$temp/drafts" MOSE_HISTORY_TEST_DIR="$temp/history" build/墨色验收.app/Contents/MacOS/Moshu --smoke-test "$temp" -AppleLanguages '(en-US)' || status=$?
+MOSE_DRAFT_TEST_DIR="$temp/drafts" MOSE_HISTORY_TEST_DIR="$temp/history" MOSE_APPEARANCE_TEST_DIR="$temp/appearance" build/墨色验收.app/Contents/MacOS/Moshu --smoke-test "$temp" -AppleLanguages '(en-US)' || status=$?
 if [[ "$status" == 0 ]]; then
     python3 tests/verify-word.py "$temp/Word导出实测.docx" '这句来自尚未保存的修改。' "$temp/兼容写法.docx" "$temp/目录验收.docx" || status=$?
 fi
@@ -52,6 +53,9 @@ if [[ -n "${MOSE_EXPORT_TEST_ARTIFACTS:-}" ]]; then
     done
     if [[ -f "$temp/兼容写法.html" ]]; then cp "$temp/兼容写法.html" "$MOSE_EXPORT_TEST_ARTIFACTS/"; fi
     if [[ -f "$temp/目录验收.html" ]]; then cp "$temp/目录验收.html" "$MOSE_EXPORT_TEST_ARTIFACTS/"; fi
+    for item in "$temp/主题实测.html" "$temp/主题实测.png" "$temp/主题实测.pdf"; do
+        if [[ -f "$item" ]]; then cp "$item" "$MOSE_EXPORT_TEST_ARTIFACTS/"; fi
+    done
     if [[ -d "$temp/格式转换" ]]; then ditto "$temp/格式转换" "$MOSE_EXPORT_TEST_ARTIFACTS/格式转换"; fi
     if [[ -d "$temp/Word导出实测 - Word 导入" ]]; then
         ditto "$temp/Word导出实测 - Word 导入" "$MOSE_EXPORT_TEST_ARTIFACTS/Word导出实测 - Word 导入"

@@ -1,0 +1,17 @@
+/* A portable Typora 1-style fixture. Unsupported resources must never enter the applied theme. */
+@import "https://example.invalid/remote.css";
+@font-face {
+  font-family: RemoteThemeFont;
+  src: url("https://example.invalid/source.woff2");
+}
+:root { --paper-focus: #6e3224; }
+body { font-family: Georgia, "Songti SC", serif; color: #302948; background: #fff6ea; }
+#write { max-width: 720px; line-height: 1.75; }
+#write h1, #write h2 { color: var(--paper-focus); }
+#write blockquote { border-left: 2px solid #ad7355; }
+.md-fences { background-color: #f8e9dd; }
+.toolbar { background: magenta; }
+@media (prefers-color-scheme: dark) {
+  body { color: #f9edde; background: #2c2627; }
+  #write h1, #write h2 { color: #ffc29f; }
+}

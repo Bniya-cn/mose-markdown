@@ -28,7 +28,7 @@ mac="墨色 $version macOS"
 source="墨色 $version 源码"
 mkdir "$temp/$mac" "$temp/$source"
 codesign --verify --strict "$app"
-for asset in editor.js legacy-environment.js sequence-diagram-raphael-min.js export-image-layout.js conversion-formats.json; do
+for asset in editor.js style.css index.html export.css export.html legacy-environment.js sequence-diagram-raphael-min.js export-image-layout.js conversion-formats.json; do
     cmp "build/web/$asset" "$app/Contents/Resources/Web/$asset"
 done
 ditto "$app" "$temp/$mac/墨色.app"
@@ -36,6 +36,7 @@ cp 开始使用.md "$temp/$mac/"
 cp tests/technical.md "$temp/$mac/技术示例.md"
 cp tests/mixed.md "$temp/$mac/混合编辑示例.md"
 cp tests/legacy-diagrams.md "$temp/$mac/旧图表示例.md"
+cp tests/diagram-viewer.md "$temp/$mac/图表查看示例.md"
 cp tests/compat-markdown.md "$temp/$mac/兼容写法示例.md"
 cp tests/navigation.md "$temp/$mac/目录与上下标示例.md"
 ditto tests/linked-documents "$temp/$mac/链接示例"
@@ -58,7 +59,7 @@ for cpu in x64 arm64; do
       const manifest=JSON.parse(extractFile(asar,"package.json").toString());
       assert.equal(manifest.version,version);
       assert.equal(manifest.main,"main.cjs");
-      for (const entry of ["web/editor.js","web/legacy-environment.js","web/sequence-diagram-raphael-min.js","web/export-image-layout.js","web/conversion-formats.json","web/index.html","web/style.css","web/fonts/KaTeX_Main-Regular.woff2"])
+      for (const entry of ["web/editor.js","web/legacy-environment.js","web/sequence-diagram-raphael-min.js","web/export-image-layout.js","web/conversion-formats.json","web/index.html","web/style.css","web/export.css","web/export.html","web/fonts/KaTeX_Main-Regular.woff2"])
         assert.deepEqual(extractFile(asar,entry),readFileSync("build/"+entry),entry);
       for (const entry of ["main.cjs","workspace.cjs","document.cjs","preload.cjs","export.cjs","import.cjs","conversion.cjs","drafts.cjs","history.cjs"])
         assert.deepEqual(extractFile(asar,entry),readFileSync("desktop/"+entry),entry);
@@ -67,6 +68,7 @@ for cpu in x64 arm64; do
     cp tests/technical.md "$win_bundle/技术示例.md"
     cp tests/mixed.md "$win_bundle/混合编辑示例.md"
     cp tests/legacy-diagrams.md "$win_bundle/旧图表示例.md"
+    cp tests/diagram-viewer.md "$win_bundle/图表查看示例.md"
     cp tests/compat-markdown.md "$win_bundle/兼容写法示例.md"
     cp tests/navigation.md "$win_bundle/目录与上下标示例.md"
     ditto tests/linked-documents "$win_bundle/链接示例"

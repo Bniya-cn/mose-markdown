@@ -49,7 +49,9 @@ async function createExportHTML(snapshot, source, styled = true) {
     const value = image ? ' src="data:' + image.contentType + ';base64,' + image.data.toString('base64') + '"' : ''
     content = content.replaceAll(' src="mose-asset:' + i + '"', value)
   }
-  const pieces = { TITLE: snapshot.title, CSS: css, BODY: content }
+  const appearance = styled && typeof snapshot.appearanceCSS === 'string' && snapshot.appearanceCSS.length < 400000
+    ? snapshot.appearanceCSS.replaceAll('<', '\\3c ') : ''
+  const pieces = { TITLE: snapshot.title, CSS: css + '\n' + appearance, BODY: content }
   return template.replace(/%%MOSE_(TITLE|CSS|BODY)%%/g, (_, key) => pieces[key])
 }
 async function captureExportImage(contents, format, expectedWidth) {

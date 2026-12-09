@@ -16,6 +16,7 @@ const documents = new Map()
 const imageHosts = new Map()
 const filters = [{ name: 'Markdown', extensions: ['md', 'markdown', 'mdown', 'mkd', 'txt'] }]
 let drafts, history
+let appearancePath, appearance = null, appearanceWrites = Promise.resolve()
 protocol.registerSchemesAsPrivileged([{ scheme: 'moshu-image', privileges: { standard: true, secure: true } }])
 app.setName('墨色')
 
@@ -410,6 +411,7 @@ ipcMain.on('mose:message', (event, message) => {
   if (message.action === 'ready') {
     call(model, 'load', model.text, name(model)).then(async () => {
       model.ready = true
+      await call(model, 'appearanceLoad', appearance)
       if (model.restored) await call(model, 'committed', model.base.text, name(model))
       await syncWorkspace(model)
       await listDrafts(model)
@@ -428,6 +430,32 @@ ipcMain.on('mose:message', (event, message) => {
     title(model)
   } else if (message.action === 'open') {
     task(model, () => openDialog(model))
+  } else if (message.action === 'appearancePick') {
+    task(model, async () => {
+      const choice = await dialog.showOpenDialog(model.win, { title: '导入正文 CSS 主题', buttonLabel: '预览',
+        properties: ['openFile'], filters: [{ name: 'CSS 主题', extensions: ['css'] }] })
+      if (choice.canceled || !choice.filePaths[0]) return
+      const source = choice.filePaths[0]
+      const file = await fs.stat(source)
+      if (!file.isFile() || file.size > 256 * 1024) return call(model, 'appearanceError', '请选择 256 KiB 以内的 UTF-8 CSS 文件。')
+      const css = new TextDecoder('utf-8', { fatal: true })
+      let text
+      try { text = css.decode(await fs.readFile(source)) }
+      catch { return call(model, 'appearanceError', '这个文件不是有效的 UTF-8 CSS。') }
+      return call(model, 'appearanceImport', path.basename(source), text)
+    })
+  } else if (message.action === 'appearanceSave' && typeof message.value === 'string'
+      && Buffer.byteLength(message.value) <= 3 * 1024 * 1024) {
+    appearanceWrites = appearanceWrites.then(async () => {
+      const value = JSON.parse(message.value)
+      await saveFile(appearancePath, Buffer.from(message.value))
+      appearance = value
+      await Promise.allSettled([...documents.values()].filter(item => item.ready && !item.win.isDestroyed())
+        .map(item => call(item, 'appearanceLoad', appearance)))
+    }).catch(error => {
+      if (!model.win.isDestroyed()) call(model, 'appearanceLoad', appearance).catch(() => {})
+      report(model, error)
+    })
   } else if (message.action === 'openReferenceURL' && typeof message.url === 'string') {
     const url = URL.parse(message.url)
     if (url && ((['http:', 'https:'].includes(url.protocol) && url.hostname)
@@ -487,6 +515,11 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
   drafts = new DraftStore(path.join(app.getPath('userData'), 'Drafts'))
   history = new HistoryStore(path.join(app.getPath('userData'), 'History'))
+  appearancePath = path.join(app.getPath('userData'), 'Appearance.json')
+  try {
+    const info = await fs.stat(appearancePath)
+    if (info.isFile() && info.size <= 3 * 1024 * 1024) appearance = JSON.parse(await fs.readFile(appearancePath, 'utf8'))
+  } catch { /* No saved appearance, or an older invalid profile. */ }
   protocol.handle('moshu-image', async ({ url }) => {
     const source = new URL(url)
     const model = imageHosts.get(source.hostname)
@@ -527,6 +560,7 @@ app.whenReady().then(async () => {
       item('切换源码模式', 'CmdOrCtrl+/', () => action('mode')),
       item('显示或隐藏大纲', 'CmdOrCtrl+Shift+L', () => action('outline')),
       item('切换只读阅读', undefined, () => action('reading')),
+      item('外观与排版…', undefined, () => action('appearanceOpen')),
       item('专注模式', 'F8', () => action('focus')), { label: '全屏', role: 'togglefullscreen' },
     ] },
     { label: '表格', submenu: [

@@ -4,6 +4,36 @@ import UniformTypeIdentifiers
 
 private let bridgeName = "documentBridge"
 
+private enum AppearanceStore {
+    static var file: URL {
+        #if SMOKE_TEST
+        if let root = ProcessInfo.processInfo.environment["MOSE_APPEARANCE_TEST_DIR"] {
+            return URL(fileURLWithPath: root, isDirectory: true).appendingPathComponent("Appearance.json")
+        }
+        #endif
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return support.appendingPathComponent("墨色/Appearance.json")
+    }
+
+    static func read() -> String {
+        let url = file
+        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 3 * 1024 * 1024,
+              let data = try? Data(contentsOf: url),
+              (try? JSONSerialization.jsonObject(with: data)) is [String: Any] else { return "{}" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    static func write(_ json: String) throws {
+        let data = Data(json.utf8)
+        guard data.count <= 3 * 1024 * 1024, (try? JSONSerialization.jsonObject(with: data)) is [String: Any] else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let url = file
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+    }
+}
+
 final class MoseDocumentController: NSDocumentController {
     override func beginOpenPanel(_ openPanel: NSOpenPanel, forTypes inTypes: [String]?,
                                  completionHandler: @escaping (Int) -> Void) {
@@ -254,8 +284,9 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
         guard let model = document as? MoshuDocument, let action = payload["action"] as? String else { return }
         switch action {
         case "ready":
-            run("return window.moshu.load(text, name)", [
+            run("window.moshu.appearanceLoad(JSON.parse(appearance)); return window.moshu.load(text, name)", [
                 "text": model.markdown, "name": model.fileURL?.lastPathComponent ?? ((model.displayName ?? "未命名") + ".md"),
+                "appearance": AppearanceStore.read(),
             ]) { [weak self] result in
                 switch result {
                 case .success:
@@ -275,6 +306,20 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
             if let text = payload["text"] as? String { model.edited(text) }
         case "save": model.save(nil)
         case "open": NSDocumentController.shared.openDocument(nil)
+        case "appearancePick": chooseAppearanceTheme()
+        case "appearanceSave":
+            if let value = payload["value"] as? String {
+                do {
+                    try AppearanceStore.write(value)
+                    let editors = NSDocumentController.shared.documents.flatMap(\.windowControllers).compactMap { $0 as? EditorWindow }
+                    for item in editors where item.ready {
+                        item.run("window.moshu.appearanceLoad(JSON.parse(profile))", ["profile": value])
+                    }
+                } catch {
+                    run("window.moshu.appearanceLoad(JSON.parse(profile))", ["profile": AppearanceStore.read()])
+                    window?.presentError(error)
+                }
+            }
         case "openReferenceURL":
             if let value = payload["url"] as? String, let url = URL(string: value),
                let scheme = url.scheme?.lowercased(),
@@ -492,6 +537,27 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
     func openQuickPicker() {
         if ready { run("window.moshu.quickOpen()") }
         else { afterReady = { [weak self] in self?.openQuickPicker() } }
+    }
+
+    private func chooseAppearanceTheme() {
+        guard let window else { return }
+        Task {
+            let panel = NSOpenPanel()
+            panel.title = "导入正文 CSS 主题"
+            panel.prompt = "预览"
+            panel.allowedContentTypes = [UTType(filenameExtension: "css") ?? .plainText]
+            guard await panel.beginSheetModal(for: window) == .OK, let url = panel.url else { return }
+            guard let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]), info.isRegularFile == true,
+                  let size = info.fileSize, size <= 256 * 1024 else {
+                run("window.moshu.appearanceError('请选择 256 KiB 以内的 UTF-8 CSS 文件。')")
+                return
+            }
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+                run("window.moshu.appearanceError('这个文件不是有效的 UTF-8 CSS。')")
+                return
+            }
+            run("window.moshu.appearanceImport(name, css)", ["name": url.lastPathComponent, "css": text])
+        }
     }
 
     func chooseWord() {
@@ -796,6 +862,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func findOpen(_ sender: Any?) { editor?.run("window.moshu.findOpen()") }
     @objc func toggleFocus(_ sender: Any?) { editor?.run("window.moshu.focus()") }
     @objc func toggleReading(_ sender: Any?) { editor?.run("window.moshu.reading()") }
+    @objc func openAppearance(_ sender: Any?) { editor?.run("window.moshu.appearanceOpen()") }
     @objc func toggleSource(_ sender: Any?) { editor?.run("window.moshu.mode()") }
     @objc func toggleOutline(_ sender: Any?) { editor?.run("window.moshu.outline()") }
     @objc func undo(_ sender: Any?) { editor?.run("window.moshu.history(false)") }
@@ -893,6 +960,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         outline.keyEquivalentModifierMask = [.command, .shift]
         outline.target = self
         view.addItem(withTitle: "切换只读阅读", action: #selector(toggleReading(_:)), keyEquivalent: "").target = self
+        view.addItem(withTitle: "外观与排版…", action: #selector(openAppearance(_:)), keyEquivalent: "").target = self
         let focus = view.addItem(withTitle: "专注模式", action: #selector(toggleFocus(_:)),
                                  keyEquivalent: String(UnicodeScalar(NSF8FunctionKey)!))
         focus.keyEquivalentModifierMask = []

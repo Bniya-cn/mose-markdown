@@ -389,6 +389,21 @@ extension AppDelegate {
               && !!document.querySelector('.diagram-preview svg') && document.querySelector('#sidebar').hidden
               && document.querySelector('#format').hidden;
             """, "bundled WebKit renders KaTeX and Mermaid while leaving the writing UI uncluttered")
+        try await check(technicalWindow, """
+            const button = document.querySelector('.diagram-open:not([hidden])');
+            button.click();
+            const image = document.querySelector('#diagram-image');
+            const dialog = document.querySelector('#diagram-dialog');
+            await image.decode();
+            const initial = image.getBoundingClientRect().width;
+            document.querySelector('#diagram-in').click();
+            const zoomed = image.getBoundingClientRect().width;
+            document.querySelector('#diagram-fit').click();
+            const fitted = Math.abs(image.getBoundingClientRect().width - initial) < 1;
+            document.querySelector('#diagram-close').click();
+            return initial > 0 && zoomed > initial && fitted && !dialog.open && window.moshu.text() === text;
+            """, "native WKWebView renders an independent SVG diagram, zooms, refits and preserves Markdown",
+                        arguments: ["text": originalTechnical])
         let newTechnical = originalTechnical.replacingOccurrences(of: "$E = mc^2$", with: "$E = 2mc^2$")
         try await check(technicalWindow, """
             window.moshu.mode();
@@ -507,7 +522,7 @@ extension AppDelegate {
         let html = try String(contentsOf: exportedHTML, encoding: .utf8)
         try require(html.contains("data:font/woff2;base64,") && html.contains("data:image/png;base64,")
                     && html.contains("<svg") && html.contains("仅出现在未保存源码中的一句。")
-                    && !html.contains("moshu-image://") && !html.contains("mose-asset:"),
+                    && !html.contains("moshu-image://") && !html.contains("mose-asset:") && !html.contains("放大查看"),
                     "standalone HTML embeds a local image, Mermaid and KaTeX, including unsaved source changes")
         try await exportWindow.writeExport(.pdf, to: exportedPDF)
         guard let pdf = PDFDocument(url: exportedPDF) else { throw CocoaError(.fileReadCorruptFile) }
@@ -637,6 +652,54 @@ extension AppDelegate {
         } else {
             print("SKIP optional document conversion: Pandoc is not installed")
         }
+
+        let themeSource = root.appendingPathComponent("technical.md")
+        let (_, themeWindow) = try await openTestDocument(themeSource)
+        let css = try String(contentsOf: root.appendingPathComponent("appearance.css"), encoding: .utf8)
+        try await check(themeWindow, """
+            window.moshu.appearanceOpen();
+            window.moshu.appearanceImport('墨色迁移测试.css', css);
+            const dialog = document.querySelector('#appearance-dialog');
+            for (const [selector, value] of [['#appearance-mode','light'],['#appearance-size','20']]) {
+              const control = dialog.querySelector(selector);
+              control.value = value;
+              control.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+            const styled = dialog.querySelector('#appearance-exports');
+            styled.checked = true;
+            styled.dispatchEvent(new Event('input', { bubbles: true }));
+            const preview = getComputedStyle(document.querySelector('.tiptap h1')).color;
+            dialog.querySelector('#appearance-apply').click();
+            return preview === 'rgb(110, 50, 36)' && !dialog.open;
+            """, "native editor previews and commits a compatible CSS theme", arguments: ["css": css])
+        let profile = root.appendingPathComponent("appearance/Appearance.json")
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(5))
+        while !FileManager.default.fileExists(atPath: profile.path), clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        let savedAppearance = try String(contentsOf: profile, encoding: .utf8)
+        try require(savedAppearance.contains("墨色迁移测试"), "native appearance settings are saved to disk")
+        let copy = root.appendingPathComponent("主题复核.md")
+        let themeBefore = try Data(contentsOf: themeSource)
+        try themeBefore.write(to: copy)
+        let (_, styledWindow) = try await openTestDocument(copy)
+        try await check(styledWindow, """
+            return getComputedStyle(document.querySelector('.tiptap h1')).color === 'rgb(110, 50, 36)'
+                && getComputedStyle(document.querySelector('.tiptap')).fontSize === '20px'
+                && getComputedStyle(document.querySelector('#format-toggle')).backgroundColor !== 'rgb(255, 0, 255)';
+            """, "a new native document inherits the theme without restyling app controls")
+        let themeHTML = root.appendingPathComponent("主题实测.html")
+        let themePDF = root.appendingPathComponent("主题实测.pdf")
+        let themePNG = root.appendingPathComponent("主题实测.png")
+        try await styledWindow.writeExport(.html, to: themeHTML)
+        try await styledWindow.writeExport(.pdf, to: themePDF)
+        try await styledWindow.writeExport(.png, to: themePNG)
+        let themeMarkup = try String(contentsOf: themeHTML, encoding: .utf8)
+        try require(themeMarkup.contains("--paper-focus:#6e3224") && !themeMarkup.contains("example.invalid")
+                    && (PDFDocument(url: themePDF)?.pageCount ?? 0) > 0
+                    && NSImage(contentsOf: themePNG) != nil && (try? Data(contentsOf: copy)) == themeBefore,
+                    "the optional appearance reaches offline HTML, PDF and PNG without changing the source")
 
         let failure = MoshuDocument()
         var rejected = false

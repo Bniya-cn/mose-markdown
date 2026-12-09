@@ -15,6 +15,7 @@ import { convertWord } from './import-word.js'
 import { setupRecovery } from './recovery.js'
 import { setupHistory } from './history-panel.js'
 import { DocumentTOC, findHeading, renderDocumentTOCs, richHeadings, sourceHeadings } from './document-links.js'
+import { setupAppearance } from './appearance.js'
 
 const byId = (id) => document.getElementById(id)
 const workspace = byId('scroll')
@@ -40,6 +41,7 @@ let findTools
 const folders = setupFolderPanel({ native })
 const recovery = setupRecovery(native)
 const history = setupHistory(native, () => markdown)
+const appearance = setupAppearance(native)
 
 const LocalImage = Image.extend({
   addNodeView() {
@@ -93,7 +95,7 @@ const editor = new Editor({
   content: '',
   contentType: 'markdown',
   editorProps: {
-    attributes: { role: 'textbox', 'aria-label': '可视 Markdown 正文', 'aria-multiline': 'true' },
+    attributes: { class: 'mose-document', role: 'textbox', 'aria-label': '可视 Markdown 正文', 'aria-multiline': 'true' },
     handleDOMEvents: {
       // Keep rich pastes inside the supported Markdown schema.
       paste(view, event) {
@@ -392,6 +394,7 @@ byId('insert-math').onclick = () => { showFormatting(false); insertMath(editor) 
 byId('focus-toggle').onclick = toggleFocus
 byId('read-toggle').onclick = toggleReading
 byId('read-mode').onclick = toggleReading
+byId('appearance-toggle').onclick = () => { showFormatting(false); appearance.open() }
 byId('raster-cancel').onclick = () => byId('raster-dialog').close()
 document.addEventListener('pointerdown', event => {
   if (!byId('format').contains(event.target) && !byId('format-toggle').contains(event.target)) showFormatting(false)
@@ -407,7 +410,7 @@ for (const button of document.querySelectorAll('[data-native]')) {
   button.onclick = () => native?.postMessage({ action: button.dataset.native })
 }
 document.addEventListener('keydown', (event) => {
-  if (event.isComposing) return
+  if (event.isComposing || byId('diagram-dialog').open) return
   if (event.key === 'F8' || (event.key === 'Escape' && document.body.hasAttribute('data-focus') && !byId('math-dialog').open)) {
     event.preventDefault()
     toggleFocus()
@@ -475,7 +478,11 @@ document.addEventListener('click', (event) => {
 
 async function exportSnapshot(interchange = false) {
   const title = byId('filename').textContent.replace(/\.(?:md|markdown|mdown|mkd)$/i, '')
-  if (preparedText === markdown && !guarded) return snapshotForExport(editor.view.dom, title, interchange)
+  const take = async element => ({
+    ...await snapshotForExport(element, title, interchange),
+    appearanceCSS: interchange ? '' : appearance.exportCSS(),
+  })
+  if (preparedText === markdown && !guarded) return take(editor.view.dom)
   const stage = document.createElement('div')
   stage.className = 'export-stage'
   stage.setAttribute('aria-hidden', 'true')
@@ -491,11 +498,11 @@ async function exportSnapshot(interchange = false) {
       const raw = document.createElement('pre')
       raw.textContent = markdown
       stage.replaceChildren(raw)
-      return await snapshotForExport(stage, title, interchange)
+      return await take(stage)
     }
     draft.chain().setMeta('mose-load', true).setContent(mixed?.content || parsed, { emitUpdate: false }).run()
     syncFootnotes(draft.view.dom)
-    return await snapshotForExport(draft.view.dom, title, interchange)
+    return await take(draft.view.dom)
   } finally {
     draft.destroy()
     stage.remove()
@@ -572,6 +579,10 @@ window.moshu = {
   historyProblem: history.problem,
   focus: toggleFocus,
   reading: toggleReading,
+  appearanceOpen: appearance.open,
+  appearanceLoad: appearance.set,
+  appearanceImport: appearance.imported,
+  appearanceError: appearance.error,
   format: apply,
   history(redo) {
     if (reading) return

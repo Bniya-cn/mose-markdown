@@ -49,6 +49,9 @@ enum DocumentExport {
                 math = math.replacingOccurrences(of: path, with: "url(data:font/woff2;base64," + base64 + ")")
             }
             styles = math + "\n" + theme
+            if let appearance = values["appearanceCSS"] as? String, appearance.utf8.count < 400_000 {
+                styles += "\n" + appearance.replacingOccurrences(of: "<", with: "\\3c ")
+            }
         }
         for (index, asset) in assets.enumerated() {
             let marker = " src=\"mose-asset:\(index)\""

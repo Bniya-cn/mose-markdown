@@ -10,6 +10,7 @@ const mode = process.argv[3]
 const userData = path.join(root, 'user-data')
 const store = new DraftStore(path.join(userData, 'Drafts'))
 app.setPath('userData', userData)
+if (mode === 'theme') dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path.join(root, 'appearance.css')] })
 dialog.showSaveDialog = async (_window, options) => ({
   canceled: false,
   filePath: path.join(root, options.title === '导出 HTML' ? '结果.html'
@@ -38,6 +39,54 @@ app.whenReady().then(async () => {
     ? '\n## 末段：仅在未保存的草稿中\n\n![末段标记](./raster-bottom.png)\n'
     : '\n只存在于未保存草稿中的工作。\n')
   await until(() => run("!!window.moseNative && !!document.querySelector('.tiptap h1')"), 'document is ready')
+  if (mode === 'export') {
+    await until(() => run("!!document.querySelector('.diagram-open:not([hidden])')"), 'rendered Mermaid diagram can be opened')
+    assert.equal(await run(`(async () => {
+      document.querySelector('.diagram-open:not([hidden])').click();
+      const image = document.querySelector('#diagram-image');
+      await image.decode();
+      document.querySelector('#diagram-actual').click();
+      const actual = image.getBoundingClientRect().width;
+      document.querySelector('#diagram-out').click();
+      const smaller = image.getBoundingClientRect().width;
+      document.querySelector('#diagram-close').click();
+      return smaller > 0 && smaller < actual && !document.querySelector('#diagram-dialog').open;
+    })()`), true, 'Electron shell opens, zooms and closes the isolated diagram image')
+    console.log('PASS Electron shell renders and zooms the independent SVG diagram viewer')
+  }
+  if (mode === 'theme' || mode === 'theme-reopen') {
+    if (mode === 'theme') {
+      const appearance = Menu.getApplicationMenu().items.find(item => item.label === '显示')
+        .submenu.items.find(item => item.label === '外观与排版…')
+      window.focus()
+      app.focus({ steal: true })
+      await until(() => BrowserWindow.getFocusedWindow()?.id === window.id, 'editor focus for appearance settings')
+      appearance.click()
+      await until(() => run("document.querySelector('#appearance-dialog').open"), 'native menu opens appearance settings')
+      await run("document.querySelector('#appearance-pick').click()")
+      await until(() => run("document.querySelector('#appearance-status').textContent.startsWith('已预览')"), 'native picker imports the CSS theme')
+      await run(`{
+        for (const [selector, value] of [['#appearance-mode','light'], ['#appearance-size','20']]) {
+          const control = document.querySelector(selector);
+          control.value = value;
+          control.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        document.querySelector('#appearance-exports').click();
+        document.querySelector('#appearance-apply').click();
+      }`)
+      await until(async () => !!(await fs.readFile(path.join(userData, 'Appearance.json'), 'utf8').catch(() => '')), 'theme preferences persisted')
+      Menu.getApplicationMenu().items.find(item => item.label === '文件').submenu.items.find(item => item.label === '导出')
+        .submenu.items.find(item => item.label === 'HTML…').click()
+      const html = await until(() => fs.readFile(path.join(root, '结果.html'), 'utf8').catch(() => ''), 'themed HTML exported')
+      assert.ok(html.includes('--paper-focus:#6e3224') && !html.includes('example.invalid'))
+    }
+    await until(() => run(`getComputedStyle(document.querySelector('.tiptap h1')).color === 'rgb(110, 50, 36)'
+      && getComputedStyle(document.querySelector('.tiptap')).fontSize === '20px'`), 'persisted theme and manual size reach the document')
+    assert.equal(await fs.readFile(original, 'utf8'), before)
+    console.log(mode === 'theme' ? 'PASS Electron native menu, CSS picker, appearance persistence and themed HTML' : 'PASS a fresh Electron launch restores the applied theme and typography')
+    app.exit(0)
+    return
+  }
   if (mode === 'compat') {
     assert.equal(await run("document.querySelectorAll('.tiptap .mose-alert').length"), 5)
     assert.equal(await run("document.querySelector('.tiptap mark')?.textContent"), '这一段')
@@ -161,6 +210,13 @@ app.whenReady().then(async () => {
     return
   }
   assert.match(html, /<svg/)
+  window.focus()
+  app.focus({ steal: true })
+  await until(() => BrowserWindow.getFocusedWindow()?.id === window.id, 'editor focus for the PDF command')
+  dialog.showMessageBox = async (_parent, options) => {
+    console.error('PDF export reported:', options.detail || options.message)
+    return { response: 0 }
+  }
   exportMenu.items.find(item => item.label === 'PDF…').click()
   const pdf = await until(() => fs.readFile(path.join(root, '结果.pdf')).catch(() => null), 'PDF export file')
   assert.equal(pdf.subarray(0, 4).toString(), '%PDF')
