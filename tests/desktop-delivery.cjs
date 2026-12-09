@@ -13,7 +13,8 @@ app.setPath('userData', userData)
 dialog.showSaveDialog = async (_window, options) => ({
   canceled: false,
   filePath: path.join(root, options.title === '导出 HTML' ? '结果.html'
-    : options.title === '导出 PDF' ? '结果.pdf' : '恢复副本.md'),
+    : options.title === '导出 PDF' ? '结果.pdf'
+    : options.title === '导出 Word（.docx）' ? '结果.docx' : '恢复副本.md'),
 })
 require('../build/electron-app/main.cjs')
 
@@ -72,6 +73,15 @@ app.whenReady().then(async () => {
   await until(() => BrowserWindow.getFocusedWindow()?.id === window.id, 'editor focus for menu item')
   const exportMenu = Menu.getApplicationMenu().items.find(item => item.label === '文件')
     .submenu.items.find(item => item.label === '导出').submenu
+  if (mode === 'word') {
+    exportMenu.items.find(item => item.label === 'Word（.docx）…').click()
+    const word = await until(() => fs.readFile(path.join(root, '结果.docx')).catch(() => null), 'Word export file')
+    assert.equal(word.subarray(0, 4).toString('hex'), '504b0304')
+    assert.equal(await fs.readFile(original, 'utf8'), before)
+    console.log('PASS Electron native menu exports Word and leaves the edited Markdown file untouched')
+    app.exit(0)
+    return
+  }
   exportMenu.items.find(item => item.label === 'HTML…').click()
   const html = await until(() => fs.readFile(path.join(root, '结果.html'), 'utf8').catch(() => ''), 'HTML export file')
   assert.match(html, /data:font\/woff2;base64,/)

@@ -18,6 +18,7 @@ sample = Path('tests/roundtrip.md').read_bytes().replace(b'\n', b'\r\n')
 (dest / 'mixed.md').write_bytes(b'\xef\xbb\xbf' + Path('tests/mixed.md').read_bytes().replace(b'\n', b'\r\n'))
 copytree('tests/linked-documents', dest / 'links')
 (dest / 'technical.md').write_bytes(Path('tests/technical.md').read_bytes())
+(dest / 'word-export.md').write_bytes(b'\xef\xbb\xbf' + Path('tests/word-export.md').read_bytes().replace(b'\n', b'\r\n'))
 (dest / 'legacy.md').write_bytes(b'\xef\xbb\xbf' + Path('tests/legacy-diagrams.md').read_bytes().replace(b'\n', b'\r\n'))
 text = Path('tests/technical.md').read_text()
 text += '\n## 本地图\n\n![离线插图](./同目录%20图片.png)\n'
@@ -30,10 +31,13 @@ PY
 magick -size 24x24 xc:'#456e59' "$temp/同目录 图片.png"
 status=0
 MOSE_DRAFT_TEST_DIR="$temp/drafts" MOSE_HISTORY_TEST_DIR="$temp/history" build/墨色验收.app/Contents/MacOS/Moshu --smoke-test "$temp" -AppleLanguages '(en-US)' || status=$?
+if [[ "$status" == 0 ]]; then
+    python3 tests/verify-word.py "$temp/Word导出实测.docx" '这句来自尚未保存的修改。' || status=$?
+fi
 
 if [[ -n "${MOSE_EXPORT_TEST_ARTIFACTS:-}" ]]; then
     mkdir -p "$MOSE_EXPORT_TEST_ARTIFACTS"
-    for item in "$temp/离线验证.html" "$temp/离线验证.pdf" "$temp/旧图表离线示例.html"; do
+    for item in "$temp/离线验证.html" "$temp/离线验证.pdf" "$temp/旧图表离线示例.html" "$temp/Word导出实测.docx"; do
         if [[ -f "$item" ]]; then cp "$item" "$MOSE_EXPORT_TEST_ARTIFACTS/"; fi
     done
 fi

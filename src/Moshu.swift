@@ -419,7 +419,7 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
     func exportDocument(_ format: UTType) {
         guard ready, let window else { return }
         let save = NSSavePanel()
-        let label = format == .pdf ? "PDF" : "HTML"
+        let label = format == .wordDocument ? "Word（.docx）" : format == .pdf ? "PDF" : "HTML"
         save.title = "导出 " + label
         save.prompt = "导出"
         save.nameFieldLabel = "文件名："
@@ -440,6 +440,27 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
             run("return await window.moshu.exportSnapshot()") { result in
                 continuation.resume(with: result)
             }
+        }
+        if format == .wordDocument {
+            guard let values = snapshot as? [String: Any], let paths = values["assets"] as? [String] else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            var budget = 32 * 1024 * 1024
+            let assets = paths.map { path -> String in
+                guard budget > 0, let image = readDocumentImage(source, encoded: path),
+                      image.data.count <= budget else { return "" }
+                budget -= image.data.count
+                return "data:" + image.mime + ";base64," + image.data.base64EncodedString()
+            }
+            let encoded: Any = try await withCheckedThrowingContinuation { continuation in
+                run("return await window.moshu.exportWord(snapshot, assets)",
+                    ["snapshot": values, "assets": assets]) { result in continuation.resume(with: result) }
+            }
+            guard let base64 = encoded as? String, let bytes = Data(base64Encoded: base64) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            try bytes.write(to: target, options: .atomic)
+            return
         }
         let html = try DocumentExport.html(snapshot: snapshot, source: source)
         if format == .pdf { try await PDFExport().write(html, to: target) }
@@ -576,6 +597,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func showDrafts(_ sender: Any?) { activeOrNewEditor()?.showDrafts() }
     @objc func exportHTML(_ sender: Any?) { editor?.exportDocument(.html) }
     @objc func exportPDF(_ sender: Any?) { editor?.exportDocument(.pdf) }
+    @objc func exportWord(_ sender: Any?) { editor?.exportDocument(.wordDocument) }
     @objc func findOpen(_ sender: Any?) { editor?.run("window.moshu.findOpen()") }
     @objc func toggleFocus(_ sender: Any?) { editor?.run("window.moshu.focus()") }
     @objc func toggleSource(_ sender: Any?) { editor?.run("window.moshu.mode()") }
@@ -631,6 +653,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let export = NSMenu(title: "导出")
         export.addItem(withTitle: "HTML…", action: #selector(exportHTML(_:)), keyEquivalent: "").target = self
         export.addItem(withTitle: "PDF…", action: #selector(exportPDF(_:)), keyEquivalent: "").target = self
+        export.addItem(withTitle: "Word（.docx）…", action: #selector(exportWord(_:)), keyEquivalent: "").target = self
         let exportMenu = NSMenuItem(title: "导出", action: nil, keyEquivalent: "")
         exportMenu.submenu = export
         file.addItem(exportMenu)

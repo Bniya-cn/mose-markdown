@@ -1,6 +1,6 @@
 {
   "name": "moshu-local",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,6 +14,7 @@
     "@tiptap/extension-table": "3.35.2",
     "@tiptap/markdown": "3.35.2",
     "@tiptap/starter-kit": "3.35.2",
+    "docx": "9.16.2",
     "flowchart.js": "1.18.1",
     "katex": "0.19.1",
     "marked": "17.0.6",

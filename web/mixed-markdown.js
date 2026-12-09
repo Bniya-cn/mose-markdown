@@ -245,8 +245,12 @@ export function projectMixed(editor, text, comparable) {
   let retained = 0
   for (const token of tokens) {
     if (token.type === 'space') { gap += token.raw; continue }
-    const trailing = token.raw.match(/(?:\n[ \t]*)+$/)?.[0] || ''
-    const raw = trailing ? token.raw.slice(0, -trailing.length) : token.raw
+    // A task-list token can include the preceding blank line after an adjacent list.
+    const leading = token.raw.match(/^(?:[ \t]*\n)+/)?.[0] || ''
+    const body = token.raw.slice(leading.length)
+    const trailing = body.match(/(?:\n[ \t]*)+$/)?.[0] || ''
+    const raw = trailing ? body.slice(0, -trailing.length) : body
+    gap += leading
     let kind = { frontmatter: 'frontmatter', [retainedType]: 'footnote', def: 'definition', html: 'html' }[token.type]
     let parsed
     if (!kind) {

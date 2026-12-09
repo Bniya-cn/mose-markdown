@@ -82,15 +82,31 @@ function clearDraft(model) {
 }
 async function exportDocument(model, format) {
   if (!model?.ready) return
+  const label = format === 'docx' ? 'Word（.docx）' : format.toUpperCase()
   const output = await dialog.showSaveDialog(model.win, {
-    title: '导出 ' + format.toUpperCase(), buttonLabel: '导出', nameFieldLabel: '文件名：',
+    title: '导出 ' + label, buttonLabel: '导出', nameFieldLabel: '文件名：',
     defaultPath: name(model).replace(/\.[^.]+$/, '') + '.' + format,
-    filters: [{ name: format.toUpperCase(), extensions: [format] }],
+    filters: [{ name: label, extensions: [format] }],
   })
   if (output.canceled || !output.filePath) return
   const target = path.extname(output.filePath).toLowerCase() === '.' + format ? output.filePath : output.filePath + '.' + format
   const snapshot = await call(model, 'exportSnapshot')
-  const html = await createExportHTML(snapshot, model.file || model.restored?.path)
+  const source = model.file || model.restored?.path
+  if (format === 'docx') {
+    let budget = 32 * 1024 * 1024
+    const assets = []
+    for (const asset of snapshot.assets) {
+      const image = budget > 0 ? await readDocumentImage(source, asset) : null
+      if (image && image.data.length <= budget) {
+        budget -= image.data.length
+        assets.push('data:' + image.contentType + ';base64,' + image.data.toString('base64'))
+      } else assets.push('')
+    }
+    const base64 = await call(model, 'exportWord', snapshot, assets)
+    await saveFile(target, Buffer.from(base64, 'base64'))
+    return
+  }
+  const html = await createExportHTML(snapshot, source)
   if (format === 'html') {
     await saveFile(target, Buffer.from(html))
     return
@@ -376,7 +392,7 @@ app.whenReady().then(async () => {
       item('搜索工作区正文…', 'CmdOrCtrl+Shift+F', () => action('workspaceContentSearch')),
       item('保存', 'CmdOrCtrl+S', () => { const model = current(); task(model, () => save(model)) }),
       item('另存为…', 'CmdOrCtrl+Shift+S', () => { const model = current(); task(model, () => save(model, true)) }),
-      { label: '导出', submenu: ['html', 'pdf'].map(format => item(format.toUpperCase() + '…', undefined, () => {
+      { label: '导出', submenu: ['html', 'pdf', 'docx'].map(format => item((format === 'docx' ? 'Word（.docx）' : format.toUpperCase()) + '…', undefined, () => {
         const model = current(); task(model, () => exportDocument(model, format))
       })) },
       item('恢复草稿…', undefined, () => { const model = current(); task(model, () => listDrafts(model, true)) }),

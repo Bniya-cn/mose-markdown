@@ -379,6 +379,23 @@ extension AppDelegate {
               && window.moshu.text().includes('flowchart LR');
             """, "reopened technical document restores edited math and original diagram source")
 
+        let wordURL = root.appendingPathComponent("word-export.md")
+        let originalWord = try Data(contentsOf: wordURL)
+        let (wordModel, wordWindow) = try await openTestDocument(wordURL)
+        try await check(wordWindow, """
+            if (document.querySelector('#source').hidden) window.moshu.mode();
+            const field = document.querySelector('#markdown');
+            field.value += '\\n这句来自尚未保存的修改。\\n';
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+            return window.moshu.text().includes('这句来自尚未保存的修改。');
+            """, "the Word export fixture includes an unsaved change")
+        let exportedWord = root.appendingPathComponent("Word导出实测.docx")
+        try await wordWindow.writeExport(.wordDocument, to: exportedWord)
+        let wordArchive = try Data(contentsOf: exportedWord)
+        let afterWord = try Data(contentsOf: wordURL)
+        try require(wordArchive.starts(with: [0x50, 0x4B, 0x03, 0x04]) && afterWord == originalWord && wordModel.isDocumentEdited,
+                    "native Word export writes a ZIP document and leaves the BOM/CRLF original untouched")
+
         let exportURL = root.appendingPathComponent("export.md")
         let legacyURL = root.appendingPathComponent("legacy.md")
         let legacyBefore = try Data(contentsOf: legacyURL)

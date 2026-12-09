@@ -1,6 +1,12 @@
 import AppKit
 import CoreGraphics
 import WebKit
+import UniformTypeIdentifiers
+
+extension UTType {
+    static let wordDocument = UTType(filenameExtension: "docx")
+        ?? UTType(importedAs: "org.openxmlformats.wordprocessingml.document", conformingTo: .zip)
+}
 
 private let imageFormats = ["png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
                             "gif": "image/gif", "webp": "image/webp", "avif": "image/avif", "heic": "image/heic"]
