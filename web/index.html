@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; font-src 'self' file:; img-src moshu-image:; base-uri 'none'; form-action 'none'">
+  <title>墨色 · Markdown</title>
+  <link rel="stylesheet" href="katex.min.css">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="legacy-environment.js"></script>
+  <script defer src="sequence-diagram-raphael-min.js"></script>
+  <script defer src="editor.js"></script>
+</head>
+<body>
+  <header class="toolbar">
+    <div class="tool-group">
+      <button class="icon" id="outline-toggle" aria-label="切换侧栏" title="侧栏 ⇧⌘L" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M10 5v14M6.5 9h.5m-.5 3h.5"/></svg></button>
+      <button class="icon offline-file" data-native="open" aria-label="打开文件" title="打开 ⌘O"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18.5V7a1.5 1.5 0 0 1 1.5-1.5h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v1.5m-17 8h15a1.5 1.5 0 0 0 1.4-1l1.5-5a1.5 1.5 0 0 0-1.4-2h-13z"/></svg></button>
+      <button class="icon offline-file" data-native="save" aria-label="保存文件" title="保存 ⌘S"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h12l3 3v12H4v-14a1 1 0 0 1 1-1Zm3 0V10h8V4.5m-8 15v-6h8v6"/></svg></button>
+    </div>
+    <div class="tool-group actions">
+      <button id="format-toggle" aria-expanded="false" aria-controls="format">排版</button>
+    </div>
+    <div class="tool-group format" id="format" aria-label="排版工具" hidden>
+      <button data-format="heading" title="二级标题" aria-label="二级标题" aria-pressed="false">H₂</button>
+      <button data-format="bold" title="粗体 ⌘B" aria-label="粗体" aria-pressed="false"><b>B</b></button>
+      <button data-format="italic" title="斜体 ⌘I" aria-label="斜体" aria-pressed="false"><i>I</i></button>
+      <span class="divider"></span>
+      <button data-format="bulletList" title="无序列表" aria-label="无序列表" aria-pressed="false">≡</button>
+      <button data-format="taskList" title="任务清单" aria-label="任务清单" aria-pressed="false">☑</button>
+      <button data-format="codeBlock" title="代码块" aria-label="代码块" aria-pressed="false"><span class="mono">&lt;/&gt;</span></button>
+      <button data-format="table" title="插入表格" aria-label="插入表格"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="13" rx="1"/><path d="M4 10h16m-16 4h16m-8-8.5v13"/></svg></button>
+          <button id="insert-math" aria-label="插入公式" title="插入公式">∑</button>
+      <button id="focus-toggle" title="退出专注模式：F8 或 Esc">专注</button>
+    </div>
+    <div class="tool-group modes" aria-label="编辑模式">
+      <button id="rich-mode" aria-pressed="true">返回可视</button>
+      <button id="source-mode" aria-pressed="false" title="源码 ⌘/">源码</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside id="sidebar" class="sidebar" hidden>
+      <div class="sidebar-switch" aria-label="侧栏内容">
+        <button id="sidebar-outline" type="button" aria-pressed="true">大纲</button>
+        <button id="sidebar-files" type="button" aria-pressed="false">文件</button>
+      </div>
+      <div id="outline-panel">
+        <div class="sidebar-title"><span>文档大纲</span><span id="outline-count" class="outline-count"></span></div>
+        <nav id="outline" aria-label="文档大纲"></nav>
+        <p id="outline-empty">写下标题后，它会出现在这里。</p>
+      </div>
+      <div id="files-panel" hidden>
+        <div class="sidebar-title"><span id="workspace-name">未打开文件夹</span></div>
+        <div class="workspace-actions">
+          <button id="workspace-pick" type="button">打开文件夹</button>
+          <button id="workspace-quick" type="button" title="快速打开 ⇧⌘O">快速打开</button>
+          <button id="workspace-refresh" type="button" aria-label="刷新文件列表" title="刷新文件列表" hidden>↻</button>
+        </div>
+        <p id="workspace-status" role="status"></p>
+        <nav id="workspace-tree" aria-label="工作区文件"></nav>
+      </div>
+    </aside>
+    <main id="scroll" class="scroll">
+      <div id="preserve" class="notice" role="status" hidden></div>
+      <div id="link-notice" class="notice" role="status" hidden></div>
+      <article id="rich" class="paper">
+        <div id="editor"></div>
+      </article>
+      <div id="source" class="source" hidden>
+        <textarea id="markdown" aria-label="Markdown 源码" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="在这里写 Markdown…"></textarea>
+      </div>
+    </main>
+  </div>
+
+  <section id="find-panel" class="find-panel" aria-label="查找和替换" hidden>
+    <div class="find-row">
+      <input id="find-query" type="search" aria-label="查找文字" placeholder="查找文字" autocomplete="off">
+      <span id="find-result" aria-live="polite">0</span>
+      <button id="find-case" type="button" aria-label="区分大小写" aria-pressed="false">Aa</button>
+      <button id="find-prev" type="button" aria-label="上一处" title="上一处 ⇧Enter">↑</button>
+      <button id="find-next" type="button" aria-label="下一处" title="下一处 Enter">↓</button>
+      <button id="find-close" type="button" aria-label="关闭查找">×</button>
+    </div>
+    <div class="find-row">
+      <input id="find-replacement" type="text" aria-label="替换为" placeholder="替换为" autocomplete="off">
+      <button id="find-replace" type="button">替换</button>
+      <button id="find-all" type="button">全部替换</button>
+    </div>
+    <p id="find-hint" role="status" hidden></p>
+  </section>
+  <dialog id="quick-dialog" aria-labelledby="quick-title">
+    <div class="quick-header">
+      <label id="quick-title" for="quick-query">快速打开工作区文件</label>
+      <button id="quick-close" type="button" aria-label="关闭快速打开">×</button>
+    </div>
+    <div class="quick-modes" aria-label="工作区搜索范围">
+      <button id="quick-filenames" type="button" aria-pressed="true">文件名</button>
+      <button id="quick-content" type="button" aria-pressed="false">正文</button>
+      <label id="quick-case-option" hidden><input id="quick-case" type="checkbox"> 区分大小写</label>
+    </div>
+    <input id="quick-query" type="search" maxlength="240" placeholder="输入文件名或路径…" autocomplete="off" spellcheck="false">
+    <p id="quick-state" role="status"></p>
+    <button id="quick-pick" type="button">选择文件夹</button>
+    <div id="quick-results" aria-label="匹配文件"></div>
+  </dialog>
+  <dialog id="history-dialog" aria-labelledby="history-title">
+    <header><h2 id="history-title">版本历史</h2><button id="history-close" type="button" aria-label="关闭版本历史">×</button></header>
+    <p id="history-status" role="status"></p>
+    <div class="history-layout">
+      <nav id="history-list" aria-label="保存的版本"></nav>
+      <div id="history-preview" hidden>
+        <div class="history-actions">
+          <button id="history-copy" type="button">另存历史副本…</button>
+        </div>
+        <div class="history-columns">
+          <div><h3>历史版本</h3><pre id="history-old"></pre></div>
+          <div><h3>当前编辑内容</h3><pre id="history-current"></pre></div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="recovery-dialog" aria-labelledby="recovery-title">
+    <header><h2 id="recovery-title">恢复草稿</h2><button id="recovery-close" type="button" aria-label="关闭草稿列表">×</button></header>
+    <p id="recovery-state" role="status"></p>
+    <ul id="recovery-items" aria-label="待恢复草稿"></ul>
+  </dialog>
+  <dialog id="math-dialog" aria-labelledby="math-heading">
+    <h2 id="math-heading">编辑公式</h2>
+    <label for="math-input">LaTeX 源码</label>
+    <textarea id="math-input" spellcheck="false" placeholder="例如：\frac{a}{b}"></textarea>
+    <label><input type="checkbox" id="math-display"> 独立公式</label>
+    <div id="math-preview" aria-label="公式预览"></div>
+    <div class="dialog-actions"><button id="math-cancel" type="button">取消</button><button id="math-accept" type="button">应用</button></div>
+  </dialog>
+  <footer class="status">
+    <span class="document-label"><span id="status-dot" class="status-dot"></span><span id="filename">未命名.md</span></span>
+    <span id="save-status" class="save-status">本地文档</span>
+    <span id="retained-status" class="save-status" hidden></span>
+    <span class="status-spacer"></span>
+    <button id="recovery-badge" type="button" hidden></button>
+    <span id="counts">0 字符</span>
+    <span class="status-rule"></span>
+    <span>UTF-8</span>
+  </footer>
+</body>
+</html>

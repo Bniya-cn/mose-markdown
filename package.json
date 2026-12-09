@@ -1,0 +1,29 @@
+{
+  "name": "moshu-local",
+  "version": "0.9.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild web/editor.js --bundle --minify --legal-comments=linked --target=safari16 --outfile=build/web/editor.js"
+  },
+  "dependencies": {
+    "@tiptap/core": "3.35.2",
+    "@tiptap/extension-code-block": "3.35.2",
+    "@tiptap/extension-image": "3.35.2",
+    "@tiptap/extension-list": "3.35.2",
+    "@tiptap/extension-table": "3.35.2",
+    "@tiptap/markdown": "3.35.2",
+    "@tiptap/starter-kit": "3.35.2",
+    "flowchart.js": "1.18.1",
+    "katex": "0.19.1",
+    "marked": "17.0.6",
+    "mermaid": "12.4.1",
+    "raphael": "2.3.0",
+    "underscore": "1.13.8"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.6.2",
+    "esbuild": "0.28.2"
+  }
+}

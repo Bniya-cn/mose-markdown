@@ -1,0 +1,67 @@
+<p align="center">
+  <img src="src/icon.svg" width="88" height="88" alt="墨色图标">
+</p>
+
+<h1 align="center">墨色 · Mose</h1>
+
+<p align="center"><strong>打开就是正文的本地 Markdown 编辑器。</strong></p>
+<p align="center">一页写作 · 原样保存 .md · 图表和公式离线渲染</p>
+
+<p align="center">
+  <a href="https://github.com/Bniya-cn/mose-markdown/releases/latest">下载桌面版</a> ·
+  <a href="开始使用.md">开始使用</a> ·
+  <a href="#从源码构建">从源码构建</a> ·
+  <a href="CHANGELOG.md">更新记录</a>
+</p>
+
+<p align="center">
+  <img src="docs/media/mose-editor.png" width="100%" alt="墨色的单栏编辑界面：正文中的流程图和时序图由旧 Markdown 语法直接渲染">
+</p>
+
+## 给习惯直接在正文里写的人
+
+墨色是一个独立的简体中文桌面编辑器。菜单和排版工具用到时再打开；写作、搜索、版本历史和导出都在本机完成。文档还是普通 UTF-8 Markdown，可以交给其他编辑器继续使用。
+
+| 你可以做什么 | 墨色怎么处理 |
+| --- | --- |
+| 写正文 | 在同一页编辑标题、列表、表格和任务；随时切换源码，按需打开大纲和专注模式。 |
+| 打开已有技术文档 | 在正文显示 LaTeX、化学式、Mermaid、`flow` / `flowchart` 和 `sequence`；点击脚注可跳到定义再返回。 |
+| 编辑带扩展语法的旧稿 | 支持的段落继续可视编辑，混合文档里的 YAML、原始 HTML 和复杂语法保留原文。 |
+| 管理一个本地文档目录 | 搜索文件名或正文，跳转到命中行；本地链接和 Wiki 链接可以打开另一篇文档并定位到标题。 |
+| 恢复和交付成稿 | 对照本机保存的历史版本，恢复异常退出时的草稿，或导出离线 HTML 与 A4 PDF。 |
+
+## 下载与使用
+
+前往 [GitHub Releases](https://github.com/Bniya-cn/mose-markdown/releases/latest) 选择平台。解压后可以打开包里的 `技术示例.md`、`旧图表示例.md` 或 `链接示例/阅读入口.md`。
+
+| 平台 | 下载哪份 | 启动方式 |
+| --- | --- | --- |
+| macOS 13+（Apple 芯片） | `mose-macos-arm64.zip` | 打开「墨色.app」。应用有本机签名，未做 Apple 公证。 |
+| Windows x64 | `mose-windows-x64.zip` | 解压整个目录，运行 `Mose.exe`；常见 Intel / AMD 电脑用这一份。 |
+| Windows ARM64 | `mose-windows-arm64.zip` | 解压整个目录，运行 `Mose.exe`；仅适用于 ARM 设备。 |
+
+macOS 原生读写、导出和恢复有实测覆盖。Windows 提供两个架构的便携包，已验证构建和包内文件；Windows 真机验收仍待完成。当前兼容边界见 [替代范围与验收](替代范围与验收.md)。
+
+## 从源码构建
+
+共享编辑界面使用 Tiptap、KaTeX、Mermaid、flowchart.js 和 js-sequence-diagrams；macOS 外壳使用 AppKit / WKWebView，Windows 外壳使用 Electron。
+
+需要 Node.js/npm。Mac 构建还需要 Xcode Command Line Tools 和 ImageMagick；组装 ZIP 需要 Python 3。首次安装构建依赖需要联网，应用本身无需联网运行。
+
+```bash
+npm ci --ignore-scripts
+./build-web.sh
+./build-app.sh
+./tests/run-native.sh
+./tests/run-draft-recovery.sh
+node --test tests/windows-document.cjs tests/workspace.cjs tests/workspace-history.cjs tests/linked-markdown.cjs
+node package-windows.mjs
+node package-windows.mjs --arm64
+./assemble-release.sh /path/to/an/existing/output-directory
+```
+
+如需在 Mac 上运行 Electron 回归测试，使用常规 `npm ci` 安装测试所需的 Electron 可执行文件。构建结果位于 `build/墨色.app` 与 `build/windows/`。
+
+## 参考与依赖
+
+写作界面的交互参考 [Typora](https://typora.io/)、[MarkText](https://github.com/marktext/marktext) 和 [Typodown](https://github.com/vemonet/typodown)。墨色是独立实现，各第三方依赖的声明随应用打包。[时序图渲染器来源与许可](web/vendor/js-sequence-diagrams/README.md)。

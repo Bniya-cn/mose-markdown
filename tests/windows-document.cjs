@@ -1,0 +1,27 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs/promises')
+const path = require('node:path')
+const os = require('node:os')
+const { decode, encode, saveFile } = require('../desktop/document.cjs')
+
+test('opening and saving an edited Windows Markdown preserves CRLF and BOM', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'mose-test-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  const target = path.join(root, '数学示例.md')
+  const original = Buffer.from('\uFEFF# 计算\r\n\r\n$x^2$\r\n')
+  const base = decode(original)
+  assert.equal(base.text, '# 计算\n\n$x^2$\n')
+  assert.deepEqual(encode(base.text, base), original)
+  await fs.writeFile(target, original)
+  const updated = encode('# 计算\n\n$x^3$\n', base)
+  await saveFile(target, updated, original)
+  assert.deepEqual(await fs.readFile(target), Buffer.from('\uFEFF# 计算\r\n\r\n$x^3$\r\n'))
+  await assert.rejects(saveFile(target, original, original), /其他程序更改/)
+  assert.deepEqual(await fs.readFile(target), updated)
+  assert.deepEqual(await fs.readdir(root), ['数学示例.md'])
+})
+
+test('invalid UTF-8 cannot silently become replacement characters', () => {
+  assert.throws(() => decode(Buffer.from([0xff, 0xfd])))
+})

@@ -1,0 +1,46 @@
+html { color-scheme: light; background: white; color: #242923; }
+body { font: 16px/1.72 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif; margin: 0; }
+.document { width: min(710px,calc(100% - 52px)); margin: 44px auto 64px; overflow-wrap: anywhere; }
+.document > :first-child { margin-top: 0; }
+h1,h2,h3,h4,h5,h6 { color: #202923; line-height: 1.35; margin: 1.3em 0 .45em; break-after: avoid; }
+h1 { font-size: 2.05em; }
+h2 { font-size: 1.48em; border-bottom: 1px solid #dce4dc; padding-bottom: .23em; }
+h3 { font-size: 1.20em; }
+p { margin: .72em 0; widows: 2; orphans: 2; }
+a { color: #345e50; }
+blockquote { border-inline-start: 3px solid #719284; margin: .9em 0; padding-inline-start: .85em; color: #4a5852; }
+pre,code { font: .88em/1.55 ui-monospace,Menlo,Consolas,monospace; background: #f4f5f0; }
+pre { padding: .82em; border-radius: 5px; overflow-wrap: anywhere; white-space: pre-wrap; break-inside: avoid; }
+pre code { font-size: 1em; }
+p code { padding: .12em .28em; border-radius: 3px; }
+table { border-collapse: collapse; margin: .85em 0; width: 100%; table-layout: fixed; }
+td,th { border: 1px solid #d6dfd7; vertical-align: top; padding: .43em .58em; text-align: start; }
+thead { display: table-header-group; }
+th { background: #edf3ed; }
+td > p,th > p { margin: 0; }
+tr { break-inside: avoid; }
+ul[data-type=taskList] { list-style: none; padding-inline-start: 0; }
+ul[data-type=taskList] li { display: flex; align-items: baseline; gap: .55em; }
+ul[data-type=taskList] li > div { min-width: 0; }
+ul[data-type=taskList] p { margin: .22em 0; }
+input[type=checkbox] { accent-color: #476c54; }
+figure { margin: 1em 0; break-inside: avoid; }
+img,svg { max-width: 100%; height: auto; }
+figcaption { color: #626d65; font-size: .82em; }
+.mose-math-block,.diagram-preview { text-align: center; overflow: visible; }
+.diagram-preview { display: flex; justify-content: center; align-items: center; }
+.diagram-preview svg { width: 100%; height: auto; }
+.diagram-preview svg[data-legacy-diagram] { width: auto; max-width: 100%; }
+.rendered-fence { border: 1px solid #dce4dc; padding: .7em; border-radius: 5px; break-inside: avoid; }
+.retained-markdown { border: 1px solid #dce4dc; padding: .55em .68em; border-radius: 5px; margin: .8em 0; break-inside: avoid; }
+.retained-markdown summary,.source-reference { color: #345e50; }
+.retained-markdown pre { margin: .3em 0 0; }
+.footnote-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: .35em 0; }
+.footnote-back { font-size: .78em; }
+.diagram-error { font-size: .86em; color: #7d4d26; }
+@page { size: A4; margin: 15mm 16mm; }
+@media print {
+  body { font-size: 10.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .document { margin: 0 auto; width: auto; max-width: none; }
+  .katex-display,figure,.rendered-fence { break-inside: avoid; }
+}

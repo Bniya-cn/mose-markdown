@@ -1,0 +1,681 @@
+import AppKit
+import WebKit
+import UniformTypeIdentifiers
+
+private let bridgeName = "documentBridge"
+
+final class MoseDocumentController: NSDocumentController {
+    override func beginOpenPanel(_ openPanel: NSOpenPanel, forTypes inTypes: [String]?,
+                                 completionHandler: @escaping (Int) -> Void) {
+        openPanel.title = "打开 Markdown"
+        openPanel.prompt = "打开"
+        openPanel.message = "选择要在墨色中打开的 Markdown 文档。"
+        super.beginOpenPanel(openPanel, forTypes: inTypes, completionHandler: completionHandler)
+    }
+}
+
+@objc(MoshuDocument)
+final class MoshuDocument: NSDocument {
+    private(set) var markdown = ""
+    private var savedMarkdown = ""
+    private var originalBytes = Data()
+    private var lineEnding = "\n"
+    private var hasBOM = false
+    let draftID = UUID()
+    private(set) var recovered: DraftRecord?
+    private var draftWork: DispatchWorkItem?
+    private var hasCheckpoint = false
+    var assetSource: URL? { fileURL ?? recovered?.path.map { URL(fileURLWithPath: $0) } }
+    private var editorWindow: EditorWindow? { windowControllers.first as? EditorWindow }
+
+    override class var autosavesInPlace: Bool { false }
+
+    override func defaultDraftName() -> String { "未命名" }
+
+    override func prepareSavePanel(_ savePanel: NSSavePanel) -> Bool {
+        guard super.prepareSavePanel(savePanel) else { return false }
+        savePanel.title = "保存 Markdown"
+        savePanel.prompt = "保存"
+        savePanel.nameFieldLabel = "文件名："
+        return true
+    }
+
+
+    override func read(from data: Data, ofType typeName: String) throws {
+        let bom = Data([0xEF, 0xBB, 0xBF])
+        hasBOM = data.starts(with: bom)
+        let body = hasBOM ? data.dropFirst(3) : data[...]
+        guard let value = String(data: body, encoding: .utf8) else {
+            throw NSError(domain: NSCocoaErrorDomain, code: NSFileReadInapplicableStringEncodingError,
+                          userInfo: [NSLocalizedDescriptionKey: "墨色无法打开这份文件：它不是 UTF-8 文本。"])
+        }
+        let singleNewline = value.replacingOccurrences(of: "\r\n", with: "")
+        if value.contains("\r\n") && !singleNewline.contains("\n") && !singleNewline.contains("\r") {
+            lineEnding = "\r\n"
+        } else if value.contains("\r") && !value.contains("\n") {
+            lineEnding = "\r"
+        } else {
+            lineEnding = "\n"
+        }
+        originalBytes = data
+        markdown = value.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        savedMarkdown = markdown
+    }
+
+    override func data(ofType typeName: String) throws -> Data {
+        if markdown == savedMarkdown { return originalBytes }
+        let body = Data(markdown.replacingOccurrences(of: "\n", with: lineEnding).utf8)
+        return hasBOM ? Data([0xEF, 0xBB, 0xBF]) + body : body
+    }
+
+    override func makeWindowControllers() {
+        let controller = EditorWindow(markdownDocument: self)
+        addWindowController(controller)
+    }
+
+    func edited(_ text: String) {
+        guard text != markdown else { return }
+        markdown = text
+        updateChangeCount(text == savedMarkdown ? .changeCleared : .changeDone)
+        if text == savedMarkdown { checkpointDraft(); return }
+        guard draftWork == nil else { return }
+        let pending = DispatchWorkItem { [weak self] in self?.checkpointDraft() }
+        draftWork = pending
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(500), execute: pending)
+    }
+
+    func restore(_ draft: DraftRecord) {
+        recovered = draft
+        displayName = "恢复副本 - " + (draft.name as NSString).deletingPathExtension
+        edited(draft.text)
+    }
+
+    private func checkpointDraft() {
+        draftWork?.cancel()
+        draftWork = nil
+        do {
+            if markdown == savedMarkdown {
+                if hasCheckpoint { try DraftStore.application.remove(draftID) }
+                hasCheckpoint = false
+                return
+            }
+            let record = DraftRecord(id: draftID, name: fileURL?.lastPathComponent ?? recovered?.name ?? ((displayName ?? "未命名") + ".md"),
+                                     path: assetSource?.path, text: markdown, updated: Date().timeIntervalSince1970 * 1000)
+            try DraftStore.application.write(record)
+            hasCheckpoint = true
+            if let recovered { try DraftStore.application.remove(recovered.id, ifUpdated: recovered.updated) }
+        } catch {
+            editorWindow?.run("window.moshu.recoveryProblem('无法写入本地草稿。请尽快保存文档。')")
+        }
+    }
+
+    private func clearDraft() {
+        draftWork?.cancel()
+        draftWork = nil
+        if hasCheckpoint { try? DraftStore.application.remove(draftID) }
+        if let recovered { try? DraftStore.application.remove(recovered.id, ifUpdated: recovered.updated) }
+        hasCheckpoint = false
+    }
+
+    override func close() {
+        clearDraft()
+        super.close()
+    }
+
+    override func save(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType,
+                       completionHandler: @escaping (Error?) -> Void) {
+        guard let editorWindow, editorWindow.ready else {
+            saveCurrent(to: url, type: typeName, operation: saveOperation, completion: completionHandler)
+            return
+        }
+        editorWindow.run("return window.moshu.text()") { result in
+            switch result {
+            case .success(let value as String):
+                self.edited(value)
+                self.saveCurrent(to: url, type: typeName, operation: saveOperation, completion: completionHandler)
+            case .failure(let error):
+                completionHandler(error)
+            default:
+                completionHandler(CocoaError(.fileWriteUnknown))
+            }
+        }
+    }
+
+    private func saveCurrent(to url: URL, type: String, operation: NSDocument.SaveOperationType,
+                             completion: @escaping (Error?) -> Void) {
+        let snapshot = markdown
+        let bytes = try? data(ofType: type)
+        let previous = operation == .saveToOperation ? nil : HistoryStore.readBeforeSave(url)
+        super.save(to: url, ofType: type, for: operation) { error in
+            if error == nil, operation != .saveToOperation, let bytes {
+                if previous != bytes {
+                    do { try HistoryStore.application.remember(url, previous: previous, current: bytes) }
+                    catch {
+                        self.editorWindow?.run("window.moshu.historyProblem('文档已保存，但无法记录版本历史。')")
+                    }
+                }
+                self.savedMarkdown = snapshot
+                self.originalBytes = bytes
+                if self.markdown == snapshot {
+                    self.updateChangeCount(.changeCleared)
+                    self.clearDraft()
+                } else {
+                    self.checkpointDraft()
+                }
+                self.editorWindow?.run("window.moshu.committed(text, name)", [
+                    "text": snapshot, "name": url.lastPathComponent,
+                ])
+                self.editorWindow?.refreshWorkspaceSelection(url)
+            }
+            completion(error)
+        }
+    }
+}
+
+private final class LocalImages: NSObject, WKURLSchemeHandler {
+    weak var document: MoshuDocument?
+
+    func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
+        guard let url = task.request.url,
+              let encoded = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath,
+              let resource = readDocumentImage(document?.assetSource, encoded: String(encoded.dropFirst())) else {
+            task.didFailWithError(URLError(.fileDoesNotExist))
+            return
+        }
+        task.didReceive(URLResponse(url: url, mimeType: resource.mime, expectedContentLength: resource.data.count, textEncodingName: nil))
+        task.didReceive(resource.data)
+        task.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {}
+}
+
+private final class MessageRelay: NSObject, WKScriptMessageHandler {
+    weak var receiver: EditorWindow?
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let payload = message.body as? [String: Any] else { return }
+        receiver?.received(payload)
+    }
+}
+
+final class EditorWindow: NSWindowController, WKNavigationDelegate {
+    private let page: WKWebView
+    private let relay = MessageRelay()
+    private let images = LocalImages()
+    private(set) var ready = false
+    private(set) var workspace: WorkspaceSnapshot?
+    private var workspaceBusy = false
+    private var searchTask: Task<WorkspaceSearchReply?, Never>?
+    private var searchRequest = 0
+    private var afterReady: (() -> Void)?
+
+    init(markdownDocument: MoshuDocument) {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.setURLSchemeHandler(images, forURLScheme: "moshu-image")
+        config.userContentController.add(relay, name: bridgeName)
+        page = WKWebView(frame: .zero, configuration: config)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1050, height: 740),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                              backing: .buffered, defer: false)
+        window.minSize = NSSize(width: 520, height: 390)
+        window.tabbingMode = .disallowed
+        window.contentView = page
+        window.center()
+        super.init(window: window)
+        images.document = markdownDocument
+        relay.receiver = self
+        page.navigationDelegate = self
+        guard let entry = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "Web") else {
+            preconditionFailure("Missing bundled editor")
+        }
+        page.loadFileURL(entry, allowingReadAccessTo: entry.deletingLastPathComponent())
+        window.makeFirstResponder(page)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func run(_ script: String, _ arguments: [String: Any] = [:],
+             completion: ((Result<Any, Error>) -> Void)? = nil) {
+        page.callAsyncJavaScript(script, arguments: arguments, in: nil, in: .page, completionHandler: completion)
+    }
+
+    func received(_ payload: [String: Any]) {
+        guard let model = document as? MoshuDocument, let action = payload["action"] as? String else { return }
+        switch action {
+        case "ready":
+            run("return window.moshu.load(text, name)", [
+                "text": model.markdown, "name": model.fileURL?.lastPathComponent ?? ((model.displayName ?? "未命名") + ".md"),
+            ]) { [weak self] result in
+                switch result {
+                case .success:
+                    self?.ready = true
+                    self?.syncWorkspace()
+                    self?.showDrafts(reveal: false)
+                    if model.recovered != nil {
+                        self?.run("window.moshu.committed('', name)", ["name": (model.displayName ?? "恢复副本") + ".md"])
+                    }
+                    let pending = self?.afterReady
+                    self?.afterReady = nil
+                    pending?()
+                case .failure(let error): self?.window?.presentError(error)
+                }
+            }
+        case "edit":
+            if let text = payload["text"] as? String { model.edited(text) }
+        case "save": model.save(nil)
+        case "open": NSDocumentController.shared.openDocument(nil)
+        case "openReferenceURL":
+            if let value = payload["url"] as? String, let url = URL(string: value),
+               let scheme = url.scheme?.lowercased(),
+               (["http", "https"].contains(scheme) && url.host?.isEmpty == false)
+                    || (scheme == "mailto" && !url.path.isEmpty) {
+                NSWorkspace.shared.open(url)
+            }
+        case "openLinkedMarkdown":
+            if let path = payload["path"] as? String, path.utf16.count <= 4096,
+               let fragment = payload["fragment"] as? String, fragment.utf16.count <= 1000 {
+                do {
+                    let url = try WorkspaceSnapshot.resolveLinkedMarkdown(from: model.fileURL, encodedPath: path, workspace: workspace)
+                    openDocumentTarget(url, workspace: workspace, fragment: fragment)
+                } catch {
+                    run("window.moshu.linkNotice(message)", ["message": error.localizedDescription])
+                }
+            }
+        case "draftList": showDrafts()
+        case "recoverDraft", "discardDraft":
+            if let value = payload["id"] as? String, let id = UUID(uuidString: value) {
+                handleDraft(id, restoring: action == "recoverDraft")
+            }
+        case "workspacePick": chooseWorkspace()
+        case "workspaceRefresh":
+            if let root = workspace?.root { indexWorkspace(root, reveal: false) }
+        case "workspaceSearch":
+            if let number = payload["request"] as? Int, let phrase = payload["query"] as? String {
+                searchWorkspace(phrase, request: number, caseSensitive: payload["caseSensitive"] as? Bool ?? false)
+            }
+        case "workspaceOpen":
+            if let id = payload["id"] as? String {
+                openWorkspaceFile(id, hit: payload["line"] == nil ? nil : payload)
+            }
+        case "historyList": showHistory()
+        case "historyRead", "historyCopy":
+            if let raw = payload["id"] as? String, let id = UUID(uuidString: raw) {
+                versionAction(id, copying: action == "historyCopy")
+            }
+        default: break
+        }
+    }
+
+    private func searchWorkspace(_ phrase: String, request: Int, caseSensitive: Bool) {
+        searchTask?.cancel()
+        searchRequest = request
+        guard let workspace else { return }
+        var edits: [String: String] = [:]
+        for doc in NSDocumentController.shared.documents.compactMap({ $0 as? MoshuDocument }) where doc.isDocumentEdited {
+            if let url = doc.fileURL { edits[url.resolvingSymlinksInPath().standardizedFileURL.path] = doc.markdown }
+        }
+        let unsaved = edits
+        let next = Task.detached(priority: .userInitiated) {
+            workspace.search(phrase, caseSensitive: caseSensitive, unsaved: unsaved)
+        }
+        searchTask = next
+        Task { [weak self] in
+            guard let reply = await next.value, let self, self.searchRequest == request else { return }
+            var result = reply.display
+            result["request"] = request
+            self.run("window.moshu.workspaceSearchResults(output)", ["output": result])
+        }
+    }
+
+    func showHistory() {
+        guard ready else { return }
+        let output: [String: Any]
+        if let url = (document as? MoshuDocument)?.fileURL {
+            do {
+                let entries = try HistoryStore.application.versions(for: url).reversed().map(\.display)
+                output = ["name": url.lastPathComponent, "entries": entries]
+            } catch {
+                output = ["name": url.lastPathComponent, "entries": [], "message": "暂时无法读取版本历史。"]
+            }
+        } else {
+            output = ["entries": [], "message": "先保存这份文档，以后保存的版本会在这里。"]
+        }
+        run("window.moshu.historyLoad(output)", ["output": output])
+    }
+
+    private func versionAction(_ id: UUID, copying: Bool) {
+        guard let source = (document as? MoshuDocument)?.fileURL,
+              let version = try? HistoryStore.application.versions(for: source).first(where: { $0.id == id }) else {
+            showHistory()
+            return
+        }
+        if !copying {
+            if let text = version.sourceText {
+                run("window.moshu.historyPreview(id, text)", ["id": id.uuidString, "text": text])
+            }
+            return
+        }
+        guard let window else { return }
+        let panel = NSSavePanel()
+        panel.title = "另存历史副本"
+        panel.prompt = "另存副本"
+        panel.nameFieldLabel = "文件名："
+        panel.directoryURL = source.deletingLastPathComponent()
+        panel.nameFieldStringValue = source.deletingPathExtension().lastPathComponent + "-历史副本"
+        panel.allowedContentTypes = [UTType(filenameExtension: source.pathExtension) ?? .plainText]
+        panel.beginSheetModal(for: window) { result in
+            guard result == .OK, let target = panel.url else { return }
+            do {
+                try version.bytes.write(to: target, options: .withoutOverwriting)
+                NSDocumentController.shared.openDocument(withContentsOf: target, display: true) { _, _, _ in }
+            } catch { window.presentError(error) }
+        }
+    }
+
+    func showDrafts(reveal: Bool = true) {
+        if !ready {
+            if reveal { afterReady = { [weak self] in self?.showDrafts() } }
+            return
+        }
+        let active = Set(NSDocumentController.shared.documents.compactMap { $0 as? MoshuDocument }
+            .flatMap { [$0.draftID, $0.recovered?.id].compactMap { $0 } })
+        let list = DraftStore.application.all().filter { !active.contains($0.id) }
+        run("window.moshu.recoveryLoad(rows, reveal)", ["rows": list.map(\.display), "reveal": reveal])
+    }
+
+    private func handleDraft(_ id: UUID, restoring: Bool) {
+        let controller = NSDocumentController.shared
+        guard !controller.documents.compactMap({ $0 as? MoshuDocument }).contains(where: { $0.draftID == id || $0.recovered?.id == id }),
+              let draft = DraftStore.application.read(id) else { showDrafts(reveal: false); return }
+        if restoring {
+            do {
+                guard let type = controller.defaultType,
+                      let model = try controller.makeUntitledDocument(ofType: type) as? MoshuDocument else {
+                    throw CocoaError(.fileReadUnknown)
+                }
+                model.restore(draft)
+                controller.addDocument(model)
+                model.makeWindowControllers()
+                model.showWindows()
+                showDrafts(reveal: false)
+            } catch { window?.presentError(error) }
+        } else if let window {
+            let alert = NSAlert()
+            alert.messageText = "删除这份本地草稿？"
+            alert.informativeText = draft.name
+            alert.addButton(withTitle: "取消")
+            alert.addButton(withTitle: "删除草稿")
+            alert.beginSheetModal(for: window) { [weak self] result in
+                if result == .alertSecondButtonReturn {
+                    try? DraftStore.application.remove(draft.id, ifUpdated: draft.updated)
+                }
+                self?.showDrafts(reveal: false)
+            }
+        }
+    }
+
+    func exportDocument(_ format: UTType) {
+        guard ready, let window else { return }
+        let save = NSSavePanel()
+        let label = format == .pdf ? "PDF" : "HTML"
+        save.title = "导出 " + label
+        save.prompt = "导出"
+        save.nameFieldLabel = "文件名："
+        save.allowedContentTypes = [format]
+        save.nameFieldStringValue = document?.fileURL?.deletingPathExtension().lastPathComponent ?? document?.displayName ?? "未命名"
+        save.beginSheetModal(for: window) { [weak self] result in
+            guard result == .OK, let target = save.url, let self else { return }
+            Task {
+                do { try await self.writeExport(format, to: target) }
+                catch { self.window?.presentError(error) }
+            }
+        }
+    }
+
+    func writeExport(_ format: UTType, to target: URL) async throws {
+        let source = (document as? MoshuDocument)?.assetSource
+        let snapshot: Any = try await withCheckedThrowingContinuation { continuation in
+            run("return await window.moshu.exportSnapshot()") { result in
+                continuation.resume(with: result)
+            }
+        }
+        let html = try DocumentExport.html(snapshot: snapshot, source: source)
+        if format == .pdf { try await PDFExport().write(html, to: target) }
+        else { try Data(html.utf8).write(to: target, options: .atomic) }
+    }
+
+    func openQuickPicker() {
+        if ready { run("window.moshu.quickOpen()") }
+        else { afterReady = { [weak self] in self?.openQuickPicker() } }
+    }
+
+    func chooseWorkspace() {
+        guard let window, !workspaceBusy else { return }
+        if !ready {
+            afterReady = { [weak self] in self?.chooseWorkspace() }
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.title = "打开文件夹工作区"
+        panel.prompt = "选择文件夹"
+        panel.message = "选择要在墨色侧栏中浏览的文件夹。"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = workspace?.root
+        panel.beginSheetModal(for: window) { [weak self] result in
+            if result == .OK, let folder = panel.url { self?.indexWorkspace(folder) }
+        }
+    }
+
+    func indexWorkspace(_ folder: URL, reveal: Bool = true) {
+        guard !workspaceBusy else { return }
+        workspaceBusy = true
+        run("window.moshu.workspaceLoading()")
+        Task { [weak self] in
+            do {
+                let snapshot = try await Task.detached(priority: .userInitiated) {
+                    try WorkspaceSnapshot(directory: folder)
+                }.value
+                self?.workspaceBusy = false
+                self?.attachWorkspace(snapshot, reveal: reveal)
+            } catch {
+                self?.workspaceBusy = false
+                self?.run("window.moshu.workspaceProblem('无法读取此文件夹。请检查目录是否仍可访问。')")
+            }
+        }
+    }
+
+    private func attachWorkspace(_ snapshot: WorkspaceSnapshot, reveal: Bool = false) {
+        searchTask?.cancel()
+        workspace = snapshot
+        syncWorkspace(reveal)
+    }
+
+    private func syncWorkspace(_ reveal: Bool = false) {
+        guard ready, let workspace else { return }
+        run("window.moshu.workspaceLoad(data, relative, reveal)", [
+            "data": workspace.display, "relative": workspace.relative(document?.fileURL), "reveal": reveal,
+        ])
+    }
+
+    func refreshWorkspaceSelection(_ file: URL) {
+        if let workspace {
+            run("window.moshu.workspaceCurrent(relative)", ["relative": workspace.relative(file)])
+        }
+    }
+
+    func openWorkspaceFile(_ id: String, hit: [String: Any]? = nil) {
+        guard !workspaceBusy, let workspace else { return }
+        guard let url = try? workspace.resolve(id) else {
+            run("window.moshu.workspaceProblem('文件已经移动或失效，请刷新文件夹后再试。')")
+            return
+        }
+        openDocumentTarget(url, workspace: workspace, hit: hit)
+    }
+
+    private func openDocumentTarget(_ url: URL, workspace: WorkspaceSnapshot?, hit: [String: Any]? = nil, fragment: String? = nil) {
+        NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { [weak self] document, _, error in
+            if let error {
+                if fragment != nil { self?.run("window.moshu.linkNotice('无法读取链接指向的 Markdown 文件。')") }
+                else { self?.window?.presentError(error) }
+                return
+            }
+            guard let editor = document?.windowControllers.first as? EditorWindow else { return }
+            if let workspace { editor.attachWorkspace(workspace) }
+            if let hit { editor.revealWorkspaceMatch(hit) }
+            if let fragment, !fragment.isEmpty { editor.revealHeading(fragment) }
+        }
+    }
+
+    private func revealHeading(_ fragment: String) {
+        if !ready {
+            afterReady = { [weak self] in self?.revealHeading(fragment) }
+            return
+        }
+        run("window.moshu.revealHeading(fragment)", ["fragment": fragment])
+    }
+
+    private func revealWorkspaceMatch(_ hit: [String: Any]) {
+        guard let line = hit["line"] as? Int, let column = hit["column"] as? Int,
+              let text = hit["match"] as? String else { return }
+        if !ready {
+            afterReady = { [weak self] in self?.revealWorkspaceMatch(hit) }
+            return
+        }
+        run("window.moshu.workspaceRevealMatch(line, column, text)", ["line": line, "column": column, "text": text])
+    }
+
+    func quickContentSearch() {
+        if ready { run("window.moshu.workspaceContentSearch()") }
+        else { afterReady = { [weak self] in self?.quickContentSearch() } }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let bundledEntry = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "Web")
+        decisionHandler(action.request.url == bundledEntry && action.navigationType == .other ? .allow : .cancel)
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var editor: EditorWindow? { NSApp.keyWindow?.windowController as? EditorWindow }
+
+    private func activeOrNewEditor() -> EditorWindow? {
+        if let editor { return editor }
+        let doc = try? NSDocumentController.shared.openUntitledDocumentAndDisplay(true)
+        return doc?.windowControllers.first as? EditorWindow
+    }
+
+    @objc func openWorkspace(_ sender: Any?) { activeOrNewEditor()?.chooseWorkspace() }
+    @objc func quickOpen(_ sender: Any?) { activeOrNewEditor()?.openQuickPicker() }
+    @objc func showHistory(_ sender: Any?) { editor?.showHistory() }
+    @objc func workspaceContentSearch(_ sender: Any?) { activeOrNewEditor()?.quickContentSearch() }
+    @objc func showDrafts(_ sender: Any?) { activeOrNewEditor()?.showDrafts() }
+    @objc func exportHTML(_ sender: Any?) { editor?.exportDocument(.html) }
+    @objc func exportPDF(_ sender: Any?) { editor?.exportDocument(.pdf) }
+    @objc func findOpen(_ sender: Any?) { editor?.run("window.moshu.findOpen()") }
+    @objc func toggleFocus(_ sender: Any?) { editor?.run("window.moshu.focus()") }
+    @objc func toggleSource(_ sender: Any?) { editor?.run("window.moshu.mode()") }
+    @objc func toggleOutline(_ sender: Any?) { editor?.run("window.moshu.outline()") }
+    @objc func undo(_ sender: Any?) { editor?.run("window.moshu.history(false)") }
+    @objc func redo(_ sender: Any?) { editor?.run("window.moshu.history(true)") }
+    @objc func format(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String else { return }
+        editor?.run("window.moshu.format(name)", ["name": name])
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        #if SMOKE_TEST
+        if CommandLine.arguments.count >= 3, ["--draft-stage", "--draft-reopen"].contains(CommandLine.arguments[1]) {
+            runDraftProcess(at: URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true),
+                            restoring: CommandLine.arguments[1] == "--draft-reopen")
+            return
+        }
+        if CommandLine.arguments.count >= 3, CommandLine.arguments[1] == "--smoke-test" {
+            runSmokeTest(at: URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true))
+            return
+        }
+        #endif
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func installMenus() {
+        let main = NSMenu()
+        func add(_ title: String) -> NSMenu {
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            let menu = NSMenu(title: title)
+            main.addItem(item)
+            item.submenu = menu
+            return menu
+        }
+        let app = add("墨色")
+        app.addItem(withTitle: "关于墨色", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(.separator())
+        app.addItem(withTitle: "隐藏墨色", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(withTitle: "退出墨色", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+
+        let file = add("文件")
+        file.addItem(withTitle: "新建", action: #selector(NSDocumentController.newDocument(_:)), keyEquivalent: "n")
+        file.addItem(withTitle: "打开…", action: #selector(NSDocumentController.openDocument(_:)), keyEquivalent: "o")
+        file.addItem(withTitle: "打开文件夹…", action: #selector(openWorkspace(_:)), keyEquivalent: "").target = self
+        let quick = file.addItem(withTitle: "快速打开…", action: #selector(quickOpen(_:)), keyEquivalent: "o")
+        quick.keyEquivalentModifierMask = [.command, .shift]
+        quick.target = self
+        file.addItem(.separator())
+        file.addItem(withTitle: "保存", action: #selector(NSDocument.save(_:)), keyEquivalent: "s")
+        let saveAs = file.addItem(withTitle: "另存为…", action: #selector(NSDocument.saveAs(_:)), keyEquivalent: "s")
+        saveAs.keyEquivalentModifierMask = [.command, .shift]
+        let export = NSMenu(title: "导出")
+        export.addItem(withTitle: "HTML…", action: #selector(exportHTML(_:)), keyEquivalent: "").target = self
+        export.addItem(withTitle: "PDF…", action: #selector(exportPDF(_:)), keyEquivalent: "").target = self
+        let exportMenu = NSMenuItem(title: "导出", action: nil, keyEquivalent: "")
+        exportMenu.submenu = export
+        file.addItem(exportMenu)
+        file.addItem(withTitle: "恢复草稿…", action: #selector(showDrafts(_:)), keyEquivalent: "").target = self
+        file.addItem(withTitle: "版本历史…", action: #selector(showHistory(_:)), keyEquivalent: "").target = self
+        file.addItem(.separator())
+        file.addItem(withTitle: "关闭窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+
+        let edit = add("编辑")
+        edit.addItem(withTitle: "撤销", action: #selector(undo(_:)), keyEquivalent: "z").target = self
+        let redo = edit.addItem(withTitle: "重做", action: #selector(redo(_:)), keyEquivalent: "z")
+        redo.target = self
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "复制", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "查找和替换…", action: #selector(findOpen(_:)), keyEquivalent: "f").target = self
+        let workspaceSearch = edit.addItem(withTitle: "搜索工作区正文…", action: #selector(workspaceContentSearch(_:)), keyEquivalent: "f")
+        workspaceSearch.keyEquivalentModifierMask = [.command, .shift]
+        workspaceSearch.target = self
+
+        let view = add("显示")
+        view.addItem(withTitle: "切换源码模式", action: #selector(toggleSource(_:)), keyEquivalent: "/").target = self
+        let outline = view.addItem(withTitle: "显示或隐藏大纲", action: #selector(toggleOutline(_:)), keyEquivalent: "l")
+        outline.keyEquivalentModifierMask = [.command, .shift]
+        outline.target = self
+        let focus = view.addItem(withTitle: "专注模式", action: #selector(toggleFocus(_:)),
+                                 keyEquivalent: String(UnicodeScalar(NSF8FunctionKey)!))
+        focus.keyEquivalentModifierMask = []
+        focus.target = self
+
+        let table = add("表格")
+        for (title, command) in [("插入表格", "table"), ("在下方加一行", "addRow"), ("在右侧加一列", "addColumn"),
+                                 ("删除当前行", "deleteRow"), ("删除当前列", "deleteColumn"), ("删除表格", "deleteTable")] {
+            let item = table.addItem(withTitle: title, action: #selector(format(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = command
+        }
+        let window = add("窗口")
+        window.addItem(withTitle: "最小化", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        window.addItem(withTitle: "缩放", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        NSApp.windowsMenu = window
+        NSApp.mainMenu = main
+    }
+}
