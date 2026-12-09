@@ -9,7 +9,7 @@ const stageOnly = process.argv.includes('--stage')
 const dir = path.resolve(stageOnly ? 'build/electron-app' : 'build/electron-app-' + arch)
 await mkdir(dir, { recursive: true })
 await cp('build/web', path.join(dir, 'web'), { recursive: true })
-for (const name of ['main.cjs', 'preload.cjs', 'document.cjs', 'workspace.cjs', 'export.cjs', 'drafts.cjs', 'history.cjs']) await cp(path.join('desktop', name), path.join(dir, name))
+for (const name of ['main.cjs', 'preload.cjs', 'document.cjs', 'workspace.cjs', 'export.cjs', 'import.cjs', 'drafts.cjs', 'history.cjs']) await cp(path.join('desktop', name), path.join(dir, name))
 await writeFile(path.join(dir, 'package.json'), JSON.stringify({
   name: 'mose', version: manifest.version, productName: '墨色', author: 'Mose', main: 'main.cjs',
 }))

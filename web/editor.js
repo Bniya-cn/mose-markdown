@@ -10,6 +10,7 @@ import { setupFolderPanel } from './folder-panel.js'
 import { FindMarks, setupFind } from './find-panel.js'
 import { snapshotForExport } from './export-snapshot.js'
 import { packWord } from './export-word.js'
+import { convertWord } from './import-word.js'
 import { setupRecovery } from './recovery.js'
 import { setupHistory } from './history-panel.js'
 import { findHeading, richHeadings, sourceHeadings } from './document-links.js'
@@ -530,6 +531,7 @@ window.moshu = {
   findOpen: findTools.open,
   exportSnapshot,
   exportWord: packWord,
+  importWord: convertWord,
   recoveryLoad: recovery.load,
   recoveryProblem: recovery.problem,
   historyLoad: history.load,

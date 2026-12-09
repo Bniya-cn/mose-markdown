@@ -40,5 +40,8 @@ if [[ -n "${MOSE_EXPORT_TEST_ARTIFACTS:-}" ]]; then
     for item in "$temp/离线验证.html" "$temp/离线验证.pdf" "$temp/旧图表离线示例.html" "$temp/Word导出实测.docx"; do
         if [[ -f "$item" ]]; then cp "$item" "$MOSE_EXPORT_TEST_ARTIFACTS/"; fi
     done
+    if [[ -d "$temp/Word导出实测 - Word 导入" ]]; then
+        ditto "$temp/Word导出实测 - Word 导入" "$MOSE_EXPORT_TEST_ARTIFACTS/Word导出实测 - Word 导入"
+    fi
 fi
 exit "$status"

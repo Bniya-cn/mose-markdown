@@ -472,6 +472,49 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
         else { afterReady = { [weak self] in self?.openQuickPicker() } }
     }
 
+    func chooseWord() {
+        guard let window else { return }
+        if !ready {
+            afterReady = { [weak self] in self?.chooseWord() }
+            return
+        }
+        let input = NSOpenPanel()
+        input.title = "导入 Word"
+        input.prompt = "选择 Word 文件"
+        input.allowedContentTypes = [.wordDocument]
+        input.allowsMultipleSelection = false
+        input.beginSheetModal(for: window) { [weak self] result in
+            guard result == .OK, let source = input.url, let self else { return }
+            let output = NSOpenPanel()
+            output.title = "选择 Markdown 输出位置"
+            output.prompt = "导入到此处"
+            output.canChooseFiles = false
+            output.canChooseDirectories = true
+            output.canCreateDirectories = true
+            output.directoryURL = source.deletingLastPathComponent()
+            output.beginSheetModal(for: window) { [weak self] choice in
+                guard choice == .OK, let destination = output.url, let self else { return }
+                Task {
+                    do {
+                        let result = try await self.writeWordImport(from: source, in: destination)
+                        self.openDocumentTarget(result.file, workspace: self.workspace, notice: result.notice)
+                    } catch { self.window?.presentError(error) }
+                }
+            }
+        }
+    }
+
+    func writeWordImport(from source: URL, in destination: URL) async throws -> (file: URL, notice: String) {
+        let base64 = try WordImport.read(source)
+        let imported: Any = try await withCheckedThrowingContinuation { continuation in
+            run("""
+                try { return await window.moshu.importWord(base64); }
+                catch (error) { return { error: error.message }; }
+                """, ["base64": base64]) { result in continuation.resume(with: result) }
+        }
+        return try WordImport.save(imported, from: source, in: destination)
+    }
+
     func chooseWorkspace() {
         guard let window, !workspaceBusy else { return }
         if !ready {
@@ -537,7 +580,8 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
         openDocumentTarget(url, workspace: workspace, hit: hit)
     }
 
-    private func openDocumentTarget(_ url: URL, workspace: WorkspaceSnapshot?, hit: [String: Any]? = nil, fragment: String? = nil) {
+    private func openDocumentTarget(_ url: URL, workspace: WorkspaceSnapshot?, hit: [String: Any]? = nil,
+                                    fragment: String? = nil, notice: String? = nil) {
         NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { [weak self] document, _, error in
             if let error {
                 if fragment != nil { self?.run("window.moshu.linkNotice('无法读取链接指向的 Markdown 文件。')") }
@@ -548,6 +592,12 @@ final class EditorWindow: NSWindowController, WKNavigationDelegate {
             if let workspace { editor.attachWorkspace(workspace) }
             if let hit { editor.revealWorkspaceMatch(hit) }
             if let fragment, !fragment.isEmpty { editor.revealHeading(fragment) }
+            if let notice {
+                if editor.ready { editor.run("window.moshu.linkNotice(message)", ["message": notice]) }
+                else {
+                    editor.afterReady = { [weak editor] in editor?.run("window.moshu.linkNotice(message)", ["message": notice]) }
+                }
+            }
         }
     }
 
@@ -598,6 +648,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func exportHTML(_ sender: Any?) { editor?.exportDocument(.html) }
     @objc func exportPDF(_ sender: Any?) { editor?.exportDocument(.pdf) }
     @objc func exportWord(_ sender: Any?) { editor?.exportDocument(.wordDocument) }
+    @objc func importWord(_ sender: Any?) { activeOrNewEditor()?.chooseWord() }
     @objc func findOpen(_ sender: Any?) { editor?.run("window.moshu.findOpen()") }
     @objc func toggleFocus(_ sender: Any?) { editor?.run("window.moshu.focus()") }
     @objc func toggleSource(_ sender: Any?) { editor?.run("window.moshu.mode()") }
@@ -647,6 +698,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quick.keyEquivalentModifierMask = [.command, .shift]
         quick.target = self
         file.addItem(.separator())
+        file.addItem(withTitle: "导入 Word…", action: #selector(importWord(_:)), keyEquivalent: "").target = self
         file.addItem(withTitle: "保存", action: #selector(NSDocument.save(_:)), keyEquivalent: "s")
         let saveAs = file.addItem(withTitle: "另存为…", action: #selector(NSDocument.saveAs(_:)), keyEquivalent: "s")
         saveAs.keyEquivalentModifierMask = [.command, .shift]

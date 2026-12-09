@@ -5,6 +5,12 @@ const notices = new Map()
 for (const [path, meta] of Object.entries(lock.packages)) {
   if (!path || meta.dev) continue
   const files = readdirSync(path).filter(name => /^(?:licen[cs]e|notice|third_party_licenses)(?:\.|$)/i.test(name))
+  if (path === 'node_modules/isarray' && files.length === 0) {
+    const notice = readFileSync(path + '/README.md', 'utf8').split('## License')[1]?.trim()
+    if (!notice?.includes('Permission is hereby granted')) throw new Error('Missing license notice: ' + path)
+    notices.set(notice, ['isarray@' + meta.version])
+    continue
+  }
   if (files.length === 0) throw new Error('Missing license notice: ' + path)
   const name = path.split('node_modules/').at(-1) + '@' + meta.version
   for (const file of files) {

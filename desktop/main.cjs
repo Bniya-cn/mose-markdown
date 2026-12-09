@@ -8,6 +8,7 @@ const { scanWorkspace, resolveWorkspaceFile, relativeToRoot, searchWorkspace, re
 const { HistoryStore, singleLimit } = require('./history.cjs')
 const { DraftStore } = require('./drafts.cjs')
 const { createExportHTML, readDocumentImage } = require('./export.cjs')
+const { readWord, saveWordImport } = require('./import.cjs')
 
 const entry = path.join(__dirname, 'web', 'index.html')
 const documents = new Map()
@@ -251,6 +252,24 @@ async function openDialog(model) {
   const result = model ? await dialog.showOpenDialog(model.win, options) : await dialog.showOpenDialog(options)
   if (!result.canceled) for (const file of result.filePaths) await openFile(file, model?.workspace)
 }
+async function importWord(model) {
+  if (!model?.ready) return
+  const selected = await dialog.showOpenDialog(model.win, { title: '导入 Word', buttonLabel: '选择 Word 文件',
+    properties: ['openFile'], filters: [{ name: 'Word 文档', extensions: ['docx'] }] })
+  if (selected.canceled || !selected.filePaths[0]) return
+  const source = selected.filePaths[0]
+  const destination = await dialog.showOpenDialog(model.win, { title: '选择 Markdown 输出位置', buttonLabel: '导入到此处',
+    properties: ['openDirectory', 'createDirectory'], defaultPath: path.dirname(source) })
+  if (destination.canceled || !destination.filePaths[0]) return
+  const imported = await call(model, 'importWord', await readWord(source))
+  const file = await saveWordImport(source, destination.filePaths[0], imported)
+  const opened = await openFile(file, model.workspace)
+  const partial = Object.values(imported.warnings).some(Boolean)
+  const notice = '已导入 Word。' + (imported.images.length ? '图片保存在 assets 文件夹。' : '')
+    + (partial ? '部分复杂结构或版式未能转换，请对照原稿。' : '')
+  if (opened.ready) await call(opened, 'linkNotice', notice)
+  else opened.importNotice = notice
+}
 function createWindow(file = null, base = empty(), workspace = null, restored = null) {
   const imageHost = randomUUID()
   const win = new BrowserWindow({
@@ -306,6 +325,11 @@ ipcMain.on('mose:message', (event, message) => {
       const target = model.pendingDocumentTarget
       model.pendingDocumentTarget = null
       if (target) await revealDocumentTarget(model, target)
+      if (model.importNotice) {
+        const notice = model.importNotice
+        model.importNotice = null
+        await call(model, 'linkNotice', notice)
+      }
     }).catch(error => report(model, error))
   } else if (message.action === 'edit' && typeof message.text === 'string') {
     model.text = message.text
@@ -387,6 +411,7 @@ app.whenReady().then(async () => {
     { label: '文件', submenu: [
       item('新建', 'CmdOrCtrl+N', () => createWindow()),
       item('打开…', 'CmdOrCtrl+O', () => { const model = current(); task(model, () => openDialog(model)) }),
+      item('导入 Word…', undefined, () => { const model = current(); task(model, () => importWord(model)) }),
       item('打开文件夹…', undefined, () => { const model = current(); task(model, () => pickWorkspace(model)) }),
       item('快速打开…', 'CmdOrCtrl+Shift+O', () => action('quickOpen')),
       item('搜索工作区正文…', 'CmdOrCtrl+Shift+F', () => action('workspaceContentSearch')),

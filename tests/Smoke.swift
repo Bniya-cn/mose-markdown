@@ -395,6 +395,42 @@ extension AppDelegate {
         let afterWord = try Data(contentsOf: wordURL)
         try require(wordArchive.starts(with: [0x50, 0x4B, 0x03, 0x04]) && afterWord == originalWord && wordModel.isDocumentEdited,
                     "native Word export writes a ZIP document and leaves the BOM/CRLF original untouched")
+        let importedWord = try await wordWindow.writeWordImport(from: exportedWord, in: root)
+        let importedText = try String(contentsOf: importedWord.file, encoding: .utf8)
+        let importedAssets = importedWord.file.deletingLastPathComponent().appendingPathComponent("assets")
+        try require(importedText.contains("1. 检查可编辑正文")
+                    && importedText.contains("   - 复核第二层")
+                    && importedText.contains("- [x] 阅读样稿")
+                    && importedText.contains("\\frac{1}{2}") && importedText.contains("[^word-1]: 仅包含本机操作。")
+                    && importedText.contains("(assets/image-2.png)")
+                    && FileManager.default.fileExists(atPath: importedAssets.appendingPathComponent("image-2.png").path),
+                    "native Word import retains lists, tasks, equations, notes and portable image files")
+        let (_, importedWindow) = try await openTestDocument(importedWord.file)
+        try await check(importedWindow, """
+            const end = performance.now() + 3000;
+            while (document.querySelectorAll('figure img').length < 2 && performance.now() < end) {
+                await new Promise(resolve => setTimeout(resolve, 40));
+            }
+            return document.querySelectorAll('figure img').length === 2
+              && document.querySelectorAll('.tiptap ol li').length >= 2
+              && document.querySelectorAll('.tiptap input[type=checkbox]').length === 2
+              && document.querySelectorAll('.tiptap .katex').length === 2
+              && document.querySelector('.tiptap sup a[href="#mose-note-1"]') !== null;
+            """, "reopened Word import shows editable lists and loads both saved relative images")
+        let duplicateImport = try await wordWindow.writeWordImport(from: exportedWord, in: root)
+        let sameWord = try Data(contentsOf: exportedWord)
+        let sameMarkdown = try String(contentsOf: importedWord.file, encoding: .utf8)
+        try require(duplicateImport.file != importedWord.file && sameWord == wordArchive && sameMarkdown == importedText,
+                    "re-import creates a unique folder and preserves both the Word file and the earlier Markdown")
+        let invalidWord = root.appendingPathComponent("无效示例.docx")
+        try Data("not a ZIP archive".utf8).write(to: invalidWord)
+        do {
+            _ = try await wordWindow.writeWordImport(from: invalidWord, in: root)
+            try require(false, "invalid Word input must be rejected")
+        } catch let error as WordImport.Problem {
+            try require(error.localizedDescription.contains("无法读取"),
+                        "invalid Word input fails with a Chinese explanation")
+        }
 
         let exportURL = root.appendingPathComponent("export.md")
         let legacyURL = root.appendingPathComponent("legacy.md")
