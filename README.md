@@ -9,7 +9,8 @@
 
 <p align="center">
   <a href="https://github.com/Bniya-cn/mose-markdown/releases/latest"><strong>下载墨色</strong></a> ·
-  <a href="开始使用.md">开始使用</a> ·
+  <a href="#快速上手">快速上手</a> ·
+  <a href="开始使用.md">完整手册</a> ·
   <a href="#从源码构建">从源码构建</a> ·
   <a href="CHANGELOG.md">更新记录</a>
 </p>
@@ -23,6 +24,40 @@
 墨色是一个独立的简体中文桌面编辑器。菜单和排版工具用到时再打开；写作、搜索、版本历史和导出都在本机完成。文档还是普通 UTF-8 Markdown，可以交给其他编辑器继续使用。
 
 **1.4 新增**：截图可以直接粘贴，图片也能拖进正文。附件留在文档旁边，另存到其他目录时跟着走。
+
+## 下载并启动
+
+到 [GitHub Releases](https://github.com/Bniya-cn/mose-markdown/releases/latest) 下载下表对应的 ZIP，先完整解压。启动后会看到一页可直接输入的正文。
+
+| 平台 | 下载哪份 | 解压后打开 |
+| --- | --- | --- |
+| macOS 13+（Apple 芯片） | `mose-macos-arm64.zip` | 双击「墨色.app」。应用有本机签名，未做 Apple 公证。 |
+| Windows x64（常见 Intel / AMD 电脑） | `mose-windows-x64.zip` | 在解压后的目录内运行 `Mose.exe`，保留旁边的运行文件。 |
+| Windows ARM64（ARM 设备） | `mose-windows-arm64.zip` | 在解压后的目录内运行 `Mose.exe`，保留旁边的运行文件。 |
+
+macOS 原生读写、导出和恢复有实测覆盖。Windows 两个架构已验证构建与包内文件；Windows 真机验收未执行。详见 [替代范围与验收](替代范围与验收.md)。
+
+## 快速上手
+
+用安装包自带的示例写一份带图笔记，再导出为可离线打开的网页。先准备一张本地 PNG 截图。
+
+1. **打开示例。** 在墨色里选择「文件 → 打开…」，打开解压目录内的 `技术示例.md`。正文里可以直接看到公式和流程图。
+2. **保存一份自己的笔记。** 选「文件 → 另存为…」，把副本保存到可写入的目录，命名为 `我的笔记.md`。接下来编辑这份副本。
+3. **插入并保存图片。** 把光标放在正文里，选「文件 → 插入本地图片…」，选择刚才准备的 PNG，然后用 `⌘S`（Mac）或 `Ctrl+S`（Windows）保存。正文会显示插图；在 `我的笔记.md` 旁边会看到保存图片的 `assets` 文件夹。手动移动或分享 Markdown 时，把两者一起带走。
+4. **导出并检查。** 选「文件 → 导出 → HTML…」，保存为 `我的笔记.html`。用浏览器打开它，确认公式、流程图和刚插入的图片都能显示。这份 HTML 已内嵌图片，可以单独发送。
+
+### 选一个常用操作试试
+
+| 我想做什么 | 从哪里开始 | 完成后会看到什么 |
+| --- | --- | --- |
+| 放大一张流程图 | 打开包内的 `图表查看示例.md`，点图表下方「放大查看」。拖动或调整缩放，按 `Esc` 返回正文。 | 图表在独立画布里显示，正文及其整体缩放保持原样。 |
+| 把 Word 旧稿转成 Markdown | 选「文件 → 导入 Word…」，选择 `.docx` 和输出位置。 | 输出目录下新建 `文件名 - Word 导入` 文件夹，里面有 Markdown，若原稿有可导入的图片则还会有 `assets`。墨色会打开导入的文档。 |
+| 把成稿交给 Word 用户 | 打开稿件，选「文件 → 导出 → Word（.docx）…」，设置文件名与保存位置。 | 在所选目录得到 `.docx`，常见文字和表格可继续编辑，图表以图片嵌入。 |
+| 导出一张长图 | 选「文件 → 导出 → PNG 图片…」或「JPG 图片…」，选择宽度并设置保存位置。 | 整篇文档生成一张图片，高度超限时可改用 PDF。 |
+
+批量导入、EPUB 等交换格式及本机 Pandoc 的要求见 [批量导入和更多导出格式](开始使用.md#批量导入和更多导出格式)。快捷键、图片格式与其他操作见 [完整手册](开始使用.md)。
+
+## 能做什么
 
 <details>
   <summary>预览独立图表查看器</summary>
@@ -43,45 +78,39 @@
 | 管理一个本地文档目录 | 搜索文件名或用整词、正则搜索正文，跳转到命中行；本地链接和 Wiki 链接可以打开另一篇文档并定位到标题。 |
 | 恢复和交付成稿 | 对照本机历史、恢复异常退出前的草稿；可导出 HTML、A4 PDF、Word、PNG/JPG 长图，也可交付 EPUB、ODT 或 LaTeX。 |
 
-## 下载与使用
-
-前往 [GitHub Releases](https://github.com/Bniya-cn/mose-markdown/releases/latest) 选择平台。解压后可以打开包里的 `图表查看示例.md` 试用缩放和拖动，或打开 `技术示例.md`、`兼容写法示例.md` 和 `链接示例/阅读入口.md`。
-
-在「文件 → 导入 Word…」可以把已有 `.docx` 转成 Markdown；在「文件 → 导出」选择 **Word（.docx）** 可以把成稿交给使用 Word 的同事。两种操作都在本机完成。
-
-文档较多时用「文件 → 批量导入文档…」，可混合选择文件，最后一次选择输出目录。需要 EPUB、ODT 或其他交换格式时，走「文件 → 导出 → 其他格式（Pandoc）」。完整格式和图片处理说明见 [开始使用](开始使用.md#批量导入和更多导出格式)。
-
-想直接分享排好的成稿，在「文件 → 导出」选择 **PNG 图片** 或 **JPG 图片**，宽度可以选 480–1600 像素。长图会带上文中的表格、公式、流程图和可读取的本地图片，也会包含尚未保存的修改。
-
-| 平台 | 下载哪份 | 启动方式 |
-| --- | --- | --- |
-| macOS 13+（Apple 芯片） | `mose-macos-arm64.zip` | 打开「墨色.app」。应用有本机签名，未做 Apple 公证。 |
-| Windows x64 | `mose-windows-x64.zip` | 解压整个目录，运行 `Mose.exe`；常见 Intel / AMD 电脑用这一份。 |
-| Windows ARM64 | `mose-windows-arm64.zip` | 解压整个目录，运行 `Mose.exe`；仅适用于 ARM 设备。 |
-
-macOS 原生读写、导出和恢复有实测覆盖。Windows 提供两个架构的便携包，已验证构建和包内文件；Windows 真机验收仍待完成。当前兼容边界见 [替代范围与验收](替代范围与验收.md)。
-
 ## 从源码构建
 
 共享编辑界面使用 Tiptap、KaTeX、Mermaid、flowchart.js 和 js-sequence-diagrams；macOS 外壳使用 AppKit / WKWebView，Windows 外壳使用 Electron。
 
-需要 Node.js/npm。Mac 构建还需要 Xcode Command Line Tools 和 ImageMagick；组装 ZIP 需要 Python 3。首次安装构建依赖需要联网，应用本身无需联网运行。
+在仓库根目录运行下列命令。需要 Node.js 和 npm，首次安装依赖需要联网。构建 Mac 应用还要准备 Xcode Command Line Tools 和 ImageMagick。
+
+### 构建并打开 macOS 应用
+
+```bash
+npm ci --ignore-scripts
+./build-app.sh
+open build/墨色.app
+```
+
+### 构建 Windows 便携版
+
+在 Mac 上可交叉构建两个架构。先安装依赖并打包共享界面，再选择需要的架构。两个打包命令都执行会产出 `build/windows/Mose-win32-x64/` 和 `build/windows/Mose-win32-arm64/`；在对应的 Windows 设备上打开目录内的 `Mose.exe`。
 
 ```bash
 npm ci --ignore-scripts
 ./build-web.sh
-./build-app.sh
-./tests/run-native.sh
-./tests/run-draft-recovery.sh
-./tests/run-desktop-delivery.sh
-node --test tests/windows-document.cjs tests/workspace.cjs tests/workspace-history.cjs tests/linked-markdown.cjs tests/search-engine.cjs tests/attachments.cjs
 node package-windows.mjs
 node package-windows.mjs --arm64
-./assemble-release.sh /path/to/an/existing/output-directory
 ```
 
-如需在 Mac 上运行 Electron 回归测试，使用常规 `npm ci` 安装测试所需的 Electron 可执行文件。构建结果位于 `build/墨色.app` 与 `build/windows/`。
-安装 Pandoc 之后，`./tests/run-desktop-delivery.sh` 会额外验证九种输出、批量导入和断网边界。
+测试可按需执行：Mac 原生测试用 `./tests/run-native.sh`，草稿恢复用 `./tests/run-draft-recovery.sh`。要在 Mac 上运行 `./tests/run-desktop-delivery.sh`，先执行常规 `npm ci` 安装 Electron 可执行文件；本机装有 Pandoc 时，该测试也会检查批量转换和九种输出。
+
+三个平台的构建都完成后，可用 Python 3 和打包脚本组装发布 ZIP。先创建输出目录，再运行脚本：
+
+```bash
+mkdir -p build/release-output
+./assemble-release.sh build/release-output
+```
 
 ## 参考与依赖
 
