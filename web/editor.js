@@ -135,7 +135,7 @@ function comparableMarkdown(text) {
   const lines = normalized(text).split('\n')
   const result = []
   let fence = null
-  const row = /^\|(?:[^|\\\x60]*\|)+[ \t]*$/
+  const row = /^\|(?:[^|\\]*\|)+[ \t]*$/
   const divider = /^\|(?:[ \t]*:?-{3,}:?[ \t]*\|)+[ \t]*$/
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
@@ -166,7 +166,8 @@ function prepareRich(text) {
   const differs = comparableMarkdown(text) !== comparableMarkdown(canonical)
   const retainsBlocks = content.content?.some(block => block.type === 'moseRetained')
   clearTimeout(guardNotice)
-  projection = (differs || retainsBlocks) ? projectMixed(editor, text, comparableMarkdown) : null
+  const codeTable = content.content?.some(block => block.type === 'table') && /^\|.*\x60/m.test(text)
+  projection = (differs || retainsBlocks || codeTable) ? projectMixed(editor, text, comparableMarkdown) : null
   editor.chain().setMeta('mose-load', true).setMeta('addToHistory', false)
     .setContent(projection?.content || content, { emitUpdate: false }).run()
   syncFootnotes(editor.view.dom)

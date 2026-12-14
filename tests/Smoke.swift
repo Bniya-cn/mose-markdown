@@ -196,6 +196,9 @@ extension AppDelegate {
         let (mixedModel, mixedWindow) = try await openTestDocument(mixedURL)
         try await check(mixedWindow, """
             return document.querySelector('.tiptap').isContentEditable
+              && document.querySelectorAll('.tiptap table tr').length === 3
+              && document.querySelectorAll('.tiptap table tr:last-child td').length === 4
+              && document.querySelector('.tiptap table code')?.textContent === 'id'
               && document.querySelectorAll('.retained-markdown').length === 5
               && !document.querySelector('.tiptap .appendix');
             """, "mixed file supports rich editing and keeps five source-only regions inert")
